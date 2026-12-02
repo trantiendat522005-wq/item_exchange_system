@@ -27,7 +27,7 @@
 		<url/>
 	</scm>
 	<properties>
-		<java.version>22	</java.version>
+		<java.version>22</java.version>
 	</properties>
 	<dependencies>
 		<!-- Spring Web: Dùng để xây dựng RESTful API -->
@@ -42,10 +42,10 @@
 			<artifactId>spring-boot-starter-data-jpa</artifactId>
 		</dependency>
 
-		<!-- Driver kết nối Microsoft SQL Server (ĐÃ THAY THẾ CHO MYSQL) -->
+		<!-- Driver kết nối PostgreSQL (Neon) -->
 		<dependency>
-			<groupId>com.microsoft.sqlserver</groupId>
-			<artifactId>mssql-jdbc</artifactId>
+			<groupId>org.postgresql</groupId>
+			<artifactId>postgresql</artifactId>
 			<scope>runtime</scope>
 		</dependency>
 
