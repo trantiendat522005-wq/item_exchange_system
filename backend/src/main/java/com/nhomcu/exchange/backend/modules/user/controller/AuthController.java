@@ -66,6 +66,7 @@ public class AuthController {
         }
     }
 
+    /** Gửi mã đặt lại mật khẩu nếu tài khoản tồn tại, đồng thời che giấu sự tồn tại của email. */
     @PostMapping("/forgot-password")
     public ResponseEntity<ApiResponse<String>> forgotPassword(
             @Valid @RequestBody ForgotPasswordRequest request) {
@@ -87,6 +88,7 @@ public class AuthController {
                 "Yêu cầu đã được tiếp nhận."));
     }
 
+    /** Xác thực mã reset còn hiệu lực và cập nhật mật khẩu tài khoản. */
     @PostMapping("/reset-password")
     public ResponseEntity<ApiResponse<String>> resetPassword(
             @Valid @RequestBody ResetPasswordRequest request) {

@@ -19,6 +19,7 @@ import com.nhomcu.exchange.backend.modules.item.repository.CategoryRepository;
 @Component
 public class MatchingPolicy {
 
+    // Ngưỡng tối thiểu để từ khóa hoặc mô tả được xem là khớp nhau.
     private static final double MIN_TEXT_MATCH_SCORE = 0.5;
 
     private final CategoryRepository categoryRepository;

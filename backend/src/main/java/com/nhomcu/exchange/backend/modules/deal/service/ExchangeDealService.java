@@ -64,6 +64,7 @@ public class ExchangeDealService {
         this.messagingTemplate = messagingTemplate;
     }
 
+    /** Lấy danh sách trao đổi gửi đi hoặc nhận về của người dùng. */
     @Transactional(readOnly = true)
     public List<DealResponse> findForUser(String username) {
         User user = currentUser(username);
@@ -73,6 +74,7 @@ public class ExchangeDealService {
                 .toList();
     }
 
+    /** Tạo yêu cầu trao đổi sau khi kiểm tra quyền sở hữu và điều kiện hai chiều. */
     @Transactional
     public DealResponse create(String username, CreateDealRequest request) {
         User requester = currentUser(username);
@@ -112,6 +114,7 @@ public class ExchangeDealService {
         return toResponse(saved, requester);
     }
 
+    /** Chấp nhận yêu cầu, khóa hai món sang trạng thái đang trao đổi và mở hội thoại. */
     @Transactional
     public DealResponse accept(String username, Long dealId) {
         User receiver = currentUser(username);
@@ -155,6 +158,7 @@ public class ExchangeDealService {
         return toResponse(saved, receiver);
     }
 
+    /** Từ chối yêu cầu và thông báo kết quả cho người gửi. */
     @Transactional
     public DealResponse reject(String username, Long dealId) {
         User receiver = currentUser(username);

@@ -29,9 +29,11 @@ public class ExchangeDeal {
     private Long targetItemId;
 
     @Column(name = "cash_topup")
+    // Số tiền phụ thu khi giá trị hai món trao đổi không tương xứng.
     private BigDecimal cashTopup = BigDecimal.ZERO;
 
     @Column(name = "topup_direction", length = 20)
+    // Chỉ rõ phía trả tiền phụ thu trong thỏa thuận.
     private String topupDirection = "NONE";
 
     @Column(name = "meeting_location", length = 255)
@@ -41,6 +43,7 @@ public class ExchangeDeal {
     private LocalDateTime meetingTime;
 
     @Column(name = "status", length = 20)
+    // Trạng thái vòng đời: PENDING, ACCEPTED, REJECTED hoặc các trạng thái kết thúc khác.
     private String status = "PENDING";
 
     @Column(name = "note", columnDefinition = "NVARCHAR(MAX)")

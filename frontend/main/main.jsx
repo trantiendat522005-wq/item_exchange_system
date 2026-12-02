@@ -11,6 +11,7 @@ import {
   formatMoney,
   isOwnChatMessage,
   itemEmoji,
+  itemStatusLabel,
   notificationMessageFromEvent,
   pageUrl,
   PROFILE_KEY,
@@ -39,6 +40,7 @@ const exchangeConfirmationStorageKey = "doi-do-exchange-confirmation";
 const productImageDatabase = "item-exchange-local-media";
 const productImageStore = "product-images";
 
+// Mở hoặc khởi tạo IndexedDB dùng để lưu ảnh sản phẩm trên trình duyệt.
 function openProductImageDatabase() {
   return new Promise((resolve, reject) => {
     if (!("indexedDB" in window)) {
@@ -57,6 +59,7 @@ function openProductImageDatabase() {
   });
 }
 
+// Lưu blob ảnh của một món đồ theo mã sản phẩm.
 function saveProductImage(itemId, imageFile) {
   return openProductImageDatabase().then(
     (database) =>
@@ -86,6 +89,7 @@ function saveProductImage(itemId, imageFile) {
   );
 }
 
+// Đọc blob ảnh nội bộ theo mã sản phẩm để hiển thị hoặc fallback.
 function loadProductImage(itemId) {
   return openProductImageDatabase().then(
     (database) =>
@@ -116,6 +120,7 @@ function loadProductImage(itemId) {
   );
 }
 
+// Đọc tên người dùng hiện tại từ hồ sơ đã lưu an toàn.
 function currentUsername() {
   try {
     return (
@@ -126,6 +131,7 @@ function currentUsername() {
   }
 }
 
+// Đọc danh sách mã sản phẩm đã lưu yêu thích của một tài khoản.
 function readFavoriteIds(username) {
   if (!username) return [];
   try {
@@ -138,6 +144,7 @@ function readFavoriteIds(username) {
   }
 }
 
+// Hiển thị thông báo nội tuyến với vai trò hỗ trợ tiếp cận.
 function Notice({ message, error = false }) {
   return (
     <p className={`notice${error ? " error" : ""}`} role="status">
@@ -146,6 +153,7 @@ function Notice({ message, error = false }) {
   );
 }
 
+// Hiển thị thông báo nổi tạm thời, trừ trường hợp lỗi cần người dùng đóng.
 function ToastNotice({ message, error = false }) {
   const [visible, setVisible] = useState(false);
   useEffect(() => {
@@ -176,6 +184,7 @@ function ToastNotice({ message, error = false }) {
   );
 }
 
+// Vẽ logo thương hiệu bằng SVG để tái sử dụng ở nhiều khu vực.
 function BrandMark() {
   return (
     <span className="brand-mark" aria-hidden="true">
@@ -209,6 +218,7 @@ function BrandMark() {
   );
 }
 
+// Quản lý trạng thái phiên đăng nhập và đồng bộ khi dữ liệu xác thực thay đổi.
 function useSession() {
   const [loggedIn, setLoggedIn] = useState(
     Boolean(localStorage.getItem(TOKEN_KEY)),
@@ -241,6 +251,7 @@ function useSession() {
   return { loggedIn, profile };
 }
 
+// Mở cuộc trò chuyện phù hợp với yêu cầu trao đổi đã chọn.
 function openDealConversation(deal) {
   if (!deal?.conversationId) return;
   const partnerIsRequester = !deal.initiatedByMe;
@@ -262,9 +273,11 @@ function openDealConversation(deal) {
   window.location.assign(`${pageUrl("messages")}?${params.toString()}`);
 }
 
+// Hiển thị điều hướng, hồ sơ và thông báo; đồng bộ dữ liệu yêu cầu trao đổi.
 function Header() {
   const { loggedIn, profile } = useSession();
   const page = document.body.dataset.page;
+  // Các state điều khiển menu, danh sách thông báo và hành động yêu cầu đang xử lý.
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [profileLoadError, setProfileLoadError] = useState("");
   const [notificationMenuOpen, setNotificationMenuOpen] = useState(false);
@@ -299,6 +312,7 @@ function Header() {
     (notification) => !notification.isRead,
   ).length;
 
+  // Tải đồng thời thông báo và yêu cầu trao đổi để đồng bộ header.
   async function refreshNotifications(active = true) {
     try {
       const [notificationResult, dealResult] = await Promise.all([
@@ -393,6 +407,7 @@ function Header() {
     };
   }, [notificationMenuOpen]);
 
+  // Đánh dấu thông báo đã đọc và điều hướng tới nội dung liên quan.
   async function openNotification(notification) {
     if (!notification.isRead) {
       try {
@@ -421,6 +436,7 @@ function Header() {
     }
   }
 
+  // Chấp nhận hoặc từ chối yêu cầu trao đổi và làm mới dữ liệu.
   async function respondToHeaderDeal(deal, action) {
     const actionKey = `${deal.dealId}-${action}`;
     setBusyDealAction(actionKey);
@@ -475,6 +491,7 @@ function Header() {
     }
   }
 
+  // Đăng xuất, xóa phiên và chuyển về trang đăng nhập.
   function logout() {
     clearSession();
     window.location.href = pageUrl("index");
@@ -720,6 +737,7 @@ function Header() {
   );
 }
 
+// Hiển thị phần chân trang chung và các liên kết chính.
 function Footer() {
   return (
     <footer className="site-footer">
@@ -755,6 +773,7 @@ function Footer() {
   );
 }
 
+// Cho phép người dùng lưu hoặc bỏ lưu một món đồ theo tài khoản hiện tại.
 function FavoriteButton({ itemId }) {
   const [username, setUsername] = useState(currentUsername);
   const [favoriteIds, setFavoriteIds] = useState(() =>
@@ -778,6 +797,7 @@ function FavoriteButton({ itemId }) {
     };
   }, []);
 
+  // Cập nhật trạng thái yêu thích trong bộ nhớ theo tài khoản hiện tại.
   function toggleFavorite() {
     if (!username) return;
     const currentIds = readFavoriteIds(username);
@@ -807,6 +827,7 @@ function FavoriteButton({ itemId }) {
   );
 }
 
+// Tải ảnh trực tiếp hoặc ảnh nội bộ, đồng thời fallback sang emoji khi lỗi.
 function CardImage({ item }) {
   const [imageUrl, setImageUrl] = useState("");
   const [imgFailed, setImgFailed] = useState(false);
@@ -862,6 +883,7 @@ function CardImage({ item }) {
   return <span>{itemEmoji(item)}</span>;
 }
 
+// Hiển thị tóm tắt một món đồ trong danh sách, kèm trạng thái và thao tác tùy chọn.
 function ItemCard({ item, categories = [], status, action }) {
   const category = categories.find(
     (entry) => Number(entry.categoryId) === Number(item.categoryId),
@@ -887,7 +909,7 @@ function ItemCard({ item, categories = [], status, action }) {
           <span className="item-value">{formatMoney(item.estimatedValue)}</span>
         </div>
         {status && status !== "AVAILABLE" ? (
-          <span className="item-open">Trạng thái: {status}</span>
+          <span className="item-open">Trạng thái: {itemStatusLabel(status)}</span>
         ) : (
           <a
             className="item-open"
@@ -904,6 +926,7 @@ function ItemCard({ item, categories = [], status, action }) {
   );
 }
 
+// Hiển thị danh sách thẻ món đồ hoặc trạng thái danh sách rỗng.
 function ItemGrid({ items, categories = [] }) {
   if (!items.length)
     return (
@@ -925,6 +948,7 @@ function ItemGrid({ items, categories = [] }) {
   );
 }
 
+// Cung cấp khung xương trong lúc tải danh mục.
 function CategorySkeleton() {
   return (
     <div
@@ -939,6 +963,7 @@ function CategorySkeleton() {
   );
 }
 
+// Cung cấp khung xương trong lúc tải danh sách sản phẩm.
 function ItemGridSkeleton() {
   return (
     <div
@@ -965,6 +990,7 @@ function ItemGridSkeleton() {
   );
 }
 
+// Cung cấp khung xương cho trang chi tiết sản phẩm.
 function ProductSkeleton() {
   return (
     <article
@@ -988,7 +1014,9 @@ function ProductSkeleton() {
   );
 }
 
+// Hiển thị trang danh mục hoặc trang khám phá chung.
 function CatalogPage({ categoryPage = false }) {
+  // Tách dữ liệu món đồ/danh mục khỏi từ khóa tìm kiếm và trạng thái tải.
   const [items, setItems] = useState([]);
   const [categories, setCategories] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -1162,6 +1190,7 @@ function CatalogPage({ categoryPage = false }) {
   );
 }
 
+// Render các liên kết danh mục kèm số lượng món đồ.
 function CategoryLinks({ categories, items, selectedId }) {
   return (
     <div className="category-row" aria-label="Danh mục sản phẩm">
@@ -1195,6 +1224,7 @@ function CategoryLinks({ categories, items, selectedId }) {
   );
 }
 
+// Hiển thị chi tiết món đồ được chọn từ tham số URL.
 function ProductPage() {
   const id = new URLSearchParams(location.search).get("id");
   const [item, setItem] = useState(null);
@@ -1337,6 +1367,7 @@ function ProductPage() {
   );
 }
 
+// Hiển thị tóm tắt một sản phẩm trong bước xác nhận trao đổi.
 function ConfirmationProductCard({ item, heading }) {
   return (
     <article className="confirmation-item">
@@ -1378,7 +1409,9 @@ function ConfirmationProductCard({ item, heading }) {
   );
 }
 
+// Đọc lựa chọn trao đổi đã lưu và gửi yêu cầu trao đổi tới máy chủ.
 function ExchangeConfirmationPage() {
+  // Lưu lựa chọn hai món, trạng thái gửi và kết quả yêu cầu trao đổi.
   const [selection, setSelection] = useState(null);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -1403,6 +1436,7 @@ function ExchangeConfirmationPage() {
     }
   }, []);
 
+  // Gửi yêu cầu trao đổi từ cặp món đã xác nhận.
   async function sendRequest() {
     if (!selection || submitting) return;
     setSubmitting(true);
@@ -1498,16 +1532,19 @@ function ExchangeConfirmationPage() {
   );
 }
 
+// Quản lý đăng nhập, đăng ký và đặt lại mật khẩu.
 function AccountPage() {
   const [mode, setMode] = useState("login");
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
   const [showForgot, setShowForgot] = useState(false);
   const [resetEmail, setResetEmail] = useState("");
+  // Cập nhật đồng thời nội dung và mức độ lỗi của thông báo tài khoản.
   function notify(text, error = false) {
     setMessage(text);
     setIsError(error);
   }
+  // Gửi form đăng nhập hoặc đăng ký theo chế độ hiện tại.
   async function submitAuth(event) {
     event.preventDefault();
     notify("");
@@ -1541,6 +1578,7 @@ function AccountPage() {
       notify(error.message, true);
     }
   }
+  // Gửi email yêu cầu mã đặt lại mật khẩu.
   async function submitForgot(event) {
     event.preventDefault();
     notify("");
@@ -1560,6 +1598,7 @@ function AccountPage() {
       notify(error.message, true);
     }
   }
+  // Gửi lại mã đặt lại mật khẩu cho email đã nhập.
   async function resendResetCode() {
     if (!resetEmail) return;
     notify("");
@@ -1575,6 +1614,7 @@ function AccountPage() {
       notify(error.message, true);
     }
   }
+  // Kiểm tra và gửi form đặt lại mật khẩu.
   async function submitReset(event) {
     event.preventDefault();
     notify("");
@@ -1799,6 +1839,7 @@ function AccountPage() {
   );
 }
 
+// Khuyến khích đăng nhập khi trang cần xác thực.
 function LoginPrompt({ title, description, next }) {
   return (
     <section className="form-card" style={{ maxWidth: 560 }}>
@@ -1817,9 +1858,11 @@ function LoginPrompt({ title, description, next }) {
   );
 }
 
+// Tạo món đồ mới hoặc tải dữ liệu để chỉnh sửa món đã đăng.
 function PostPage() {
   const { loggedIn, profile } = useSession();
   const editingItemId = new URLSearchParams(location.search).get("editId");
+  // Tách dữ liệu danh mục, món đang sửa và tệp ảnh khỏi thông báo của form.
   const [categories, setCategories] = useState([]);
   const [isLoadingCategories, setIsLoadingCategories] = useState(true);
   const [editingItem, setEditingItem] = useState(null);
@@ -1879,7 +1922,7 @@ function PostPage() {
           (item) => String(item.itemId) === String(editingItemId),
         );
         if (!ownedItem) {
-          throw new Error("Không tìm thấy bài đăng đang hoạt động để chỉnh sửa.");
+          throw new Error("Không tìm thấy bài đăng có thể chỉnh sửa.");
         }
         if (active) setEditingItem(ownedItem);
       })
@@ -1896,6 +1939,7 @@ function PostPage() {
       active = false;
     };
   }, [loggedIn, editingItemId]);
+  // Xử lý tệp ảnh đã chọn để xem trước và lưu khi đăng bài.
   function chooseImage(event) {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -1917,6 +1961,7 @@ function PostPage() {
     setMessage("");
     setIsError(false);
   }
+  // Tạo hoặc cập nhật món đồ kèm ảnh theo dữ liệu form.
   async function submit(event) {
     event.preventDefault();
     setPostedItemId("");
@@ -2108,7 +2153,7 @@ function PostPage() {
               </select>
             </div>
             <div className="field">
-              <label htmlFor="estimatedValue">Giá trị ước tính (₫) *</label>
+              <label htmlFor="estimatedValue">Giá trị ước tính (vnd) *</label>
               <input
                 id="estimatedValue"
                 name="estimatedValue"
@@ -2229,8 +2274,10 @@ function PostPage() {
   );
 }
 
+// Tìm các món có thể trao đổi dựa trên món sở hữu, từ khóa và khu vực.
 function MatchesPage() {
   const { loggedIn } = useSession();
+  // Quản lý món của người dùng, kết quả ứng viên và tiêu chí lọc tìm kiếm.
   const [ownItems, setOwnItems] = useState([]);
   const [categories, setCategories] = useState([]);
   const [candidates, setCandidates] = useState([]);
@@ -2285,7 +2332,11 @@ function MatchesPage() {
     request("/api/items/mine")
       .then((result) => {
         if (!active) return;
-        setOwnItems(Array.isArray(result?.data) ? result.data : []);
+        setOwnItems(
+          (Array.isArray(result?.data) ? result.data : []).filter(
+            (item) => item.status === "AVAILABLE",
+          ),
+        );
       })
       .catch((error) => {
         if (!active) return;
@@ -2307,6 +2358,7 @@ function MatchesPage() {
     };
   }, [loggedIn]);
 
+  // Tìm món phù hợp theo tiêu chí sở hữu và khu vực.
   async function searchItems(event) {
     if (event) event.preventDefault();
     if (!canSearch) {
@@ -2362,6 +2414,7 @@ function MatchesPage() {
     }
   }
 
+  // Chuyển tới ứng viên trước/sau và lưu lựa chọn món sở hữu.
   async function submitChoice(direction) {
     if (!currentCandidate || busy) return;
     if (direction === "MATCH" && !activeOffer) {
@@ -2408,6 +2461,7 @@ function MatchesPage() {
     }
   }
 
+  // Tạo cuộc trò chuyện trao đổi từ lựa chọn hiện tại.
   async function startConversation() {
     if (!currentCandidate || busy) return;
     setBusy("MESSAGE");
@@ -2443,6 +2497,7 @@ function MatchesPage() {
     }
   }
 
+  // Đưa bộ lọc tìm món về trạng thái ban đầu.
   function resetSearch() {
     setCandidates([]);
     setCandidateIndex(0);
@@ -2875,6 +2930,7 @@ function MatchesPage() {
   );
 }
 
+// Tóm tắt cuộc trò chuyện bằng thông tin hai món hoặc tin nhắn gần nhất.
 function conversationSummary(conversation) {
   const topic = conversation?.topic?.trim();
   if (topic) return `Trao đổi về ${topic}`;
@@ -2887,8 +2943,10 @@ function conversationSummary(conversation) {
   return conversation?.lastMessage || "Bắt đầu trao đổi qua tin nhắn";
 }
 
+// Quản lý danh sách cuộc trò chuyện, tin nhắn hiện tại và kết nối WebSocket.
 function MessagesPage() {
   const { loggedIn, profile } = useSession();
+  // Khởi tạo cuộc trò chuyện từ tham số URL và giữ lựa chọn, tin nhắn, bản nháp.
   const [initialConversation] = useState(() => {
     const params = new URLSearchParams(location.search);
     const conversationId = params.get("conversationId");
@@ -3011,6 +3069,7 @@ function MessagesPage() {
     if (container) container.scrollTop = container.scrollHeight;
   }, [messages]);
 
+  // Gửi bản nháp qua API, sau đó thêm tin nhắn vào giao diện.
   async function sendMessage(event) {
     event.preventDefault();
     if (!draft.trim() || !selectedId) return;
@@ -3164,8 +3223,10 @@ function MessagesPage() {
   );
 }
 
+// Hiển thị và cập nhật hồ sơ, danh mục món đồ và mục yêu thích của người dùng.
 function ProfilePage() {
   const { loggedIn, profile } = useSession();
+  // Giữ dữ liệu hồ sơ, địa giới, tab đang xem và các thao tác đang chạy.
   const [profileData, setProfileData] = useState(profile || {});
   const [cityValue, setCityValue] = useState(profile?.city || "");
   const [districtValue, setDistrictValue] = useState(profile?.district || "");
@@ -3264,6 +3325,7 @@ function ProfilePage() {
     };
   }, [profileData?.username, profile?.username]);
 
+  // Lưu thay đổi hồ sơ và đồng bộ dữ liệu xác thực.
   async function saveProfile(event) {
     event.preventDefault();
     setIsSaving(true);
@@ -3295,6 +3357,7 @@ function ProfilePage() {
     }
   }
 
+  // Tải ảnh đại diện hoặc ảnh bìa và cập nhật hồ sơ.
   async function uploadProfileImage(imageKind, file) {
     if (!file) return;
     if (!file.type.startsWith("image/") || file.size > 5 * 1024 * 1024) {
@@ -3328,8 +3391,9 @@ function ProfilePage() {
     }
   }
 
+  // Xóa món đã đăng sau xác nhận và làm mới danh sách.
   async function deletePostedItem(item) {
-    if (!window.confirm(`Bạn có chắc muốn xóa bài đăng "${item.title}"?`)) {
+    if (!window.confirm(`Bạn có chắc muốn ẩn bài đăng "${item.title}"?`)) {
       return;
     }
     setDeletingItemId(String(item.itemId));
@@ -3636,25 +3700,38 @@ function ProfilePage() {
                   status={item.status}
                   action={
                     <div className="profile-item-actions">
-                      <a
-                        className="ghost-btn"
-                        href={pageUrl(
-                          "post-item",
-                          `?editId=${encodeURIComponent(item.itemId)}`,
-                        )}
-                      >
-                        Chỉnh sửa
-                      </a>
-                      <button
-                        className="text-button"
-                        type="button"
-                        disabled={Boolean(deletingItemId)}
-                        onClick={() => deletePostedItem(item)}
-                      >
-                        {deletingItemId === String(item.itemId)
-                          ? "Đang xóa..."
-                          : "Xóa bài đăng"}
-                      </button>
+                      {[
+                        "AVAILABLE",
+                        "PENDING_APPROVAL",
+                        "REJECTED",
+                        "HIDDEN",
+                      ].includes(item.status) && (
+                        <a
+                          className="ghost-btn"
+                          href={pageUrl(
+                            "post-item",
+                            `?editId=${encodeURIComponent(item.itemId)}`,
+                          )}
+                        >
+                          Chỉnh sửa
+                        </a>
+                      )}
+                      {[
+                        "AVAILABLE",
+                        "PENDING_APPROVAL",
+                        "REJECTED",
+                      ].includes(item.status) && (
+                        <button
+                          className="text-button"
+                          type="button"
+                          disabled={Boolean(deletingItemId)}
+                          onClick={() => deletePostedItem(item)}
+                        >
+                          {deletingItemId === String(item.itemId)
+                            ? "Đang xóa..."
+                            : "Ẩn bài đăng"}
+                        </button>
+                      )}
                     </div>
                   }
                 />
@@ -3662,7 +3739,7 @@ function ProfilePage() {
             </div>
           ) : (
             <div className="empty">
-              Bạn chưa có món đồ đang hoạt động.{" "}
+              Bạn chưa có bài đăng nào.{" "}
               <a href={pageUrl("post-item")}>Đăng món đầu tiên</a>
             </div>
           )
@@ -3729,13 +3806,36 @@ function ProfilePage() {
   );
 }
 
+// Chuyển thời gian hoạt động gần nhất thành nhãn thời gian tương đối.
+function formatLastActivity(lastActivityAt) {
+  if (!lastActivityAt) return "Chưa ghi nhận hoạt động";
+  const timestamp = new Date(lastActivityAt);
+  if (Number.isNaN(timestamp.getTime())) return "Chưa ghi nhận hoạt động";
+
+  const elapsed = Math.max(0, Date.now() - timestamp.getTime());
+  if (elapsed < 60_000) return "Đã hoạt động dưới 1 phút trước";
+  if (elapsed < 3_600_000) {
+    return `Đã hoạt động ${Math.floor(elapsed / 60_000)} phút trước`;
+  }
+  if (elapsed < 86_400_000) {
+    return `Đã hoạt động ${Math.floor(elapsed / 3_600_000)} giờ trước`;
+  }
+  if (elapsed < 604_800_000) {
+    return `Đã hoạt động ${Math.floor(elapsed / 86_400_000)} ngày trước`;
+  }
+  return `Hoạt động lần cuối ${timestamp.toLocaleString("vi-VN")}`;
+}
+
+// Hiển thị thống kê quản trị và cho phép xóa tài khoản khỏi giao diện.
 function AdminDashboardPage() {
   const { loggedIn, profile } = useSession();
+  // Lưu kết quả dashboard, tài khoản/món đồ và mã tài khoản đang bị xóa.
   const [dashboard, setDashboard] = useState(null);
   const [accounts, setAccounts] = useState([]);
   const [listings, setListings] = useState([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [deletingAccountId, setDeletingAccountId] = useState(null);
 
   useEffect(() => {
     if (!loggedIn) return undefined;
@@ -3767,6 +3867,34 @@ function AdminDashboardPage() {
     };
   }, [loggedIn]);
 
+  useEffect(() => {
+    if (!loggedIn || profile?.roleName !== "ROLE_ADMIN") return undefined;
+    let active = true;
+    const refreshAdminData = () => {
+      Promise.all([
+        request("/api/admin/dashboard"),
+        request("/api/admin/accounts"),
+      ])
+        .then(([dashboardResult, accountResult]) => {
+          if (!active) return;
+          setDashboard(dashboardResult?.data || null);
+          setAccounts(
+            Array.isArray(accountResult?.data) ? accountResult.data : [],
+          );
+          setError("");
+        })
+        .catch((requestError) => {
+          if (active) setError(requestError.message);
+        });
+    };
+    const interval = window.setInterval(refreshAdminData, 15000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [loggedIn, profile?.roleName]);
+
+  // Gửi thao tác quản trị tài khoản và làm mới dữ liệu.
   async function updateAccount(accountId, route, payload) {
     try {
       const result = await request(
@@ -3787,6 +3915,72 @@ function AdminDashboardPage() {
     }
   }
 
+  // Xóa tài khoản theo luồng quản trị và cập nhật giao diện.
+  async function deleteAccount(account) {
+    const confirmed = window.confirm(
+      `Xóa vĩnh viễn tài khoản @${account.username}?\n\n` +
+        "Tin đăng, tin nhắn và lịch sử giao dịch liên quan cũng sẽ bị xóa. " +
+        "Thao tác này không thể hoàn tác.",
+    );
+    if (!confirmed) return;
+
+    setDeletingAccountId(account.userId);
+    try {
+      await request(`/api/admin/accounts/${account.userId}`, {
+        method: "DELETE",
+      });
+
+      const deletedListings = listings.filter(
+        (item) => item.userId === account.userId,
+      );
+      const decrement = (value, amount) =>
+        Math.max(0, Number(value || 0) - amount);
+      setAccounts((rows) =>
+        rows.filter((row) => row.userId !== account.userId),
+      );
+      setListings((rows) =>
+        rows.filter((item) => item.userId !== account.userId),
+      );
+      setDashboard((current) =>
+        current
+          ? {
+              ...current,
+              accountCount: decrement(current.accountCount, 1),
+              onlineAccountCount: decrement(
+                current.onlineAccountCount,
+                Number(account.online),
+              ),
+              adminCount: decrement(
+                current.adminCount,
+                Number(account.roleName === "ROLE_ADMIN"),
+              ),
+              listingCount: decrement(
+                current.listingCount,
+                deletedListings.length,
+              ),
+              availableListingCount: decrement(
+                current.availableListingCount,
+                deletedListings.filter((item) => item.status === "AVAILABLE")
+                  .length,
+              ),
+              pendingReviewCount: decrement(
+                current.pendingReviewCount,
+                deletedListings.filter(
+                  (item) => item.status === "PENDING_APPROVAL",
+                ).length,
+              ),
+            }
+          : current,
+      );
+      setError("");
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setDeletingAccountId(null);
+    }
+  }
+
+  // Cập nhật trạng thái duyệt hoặc hiển thị của một món.
   async function updateListing(itemId, status) {
     try {
       const result = await request(`/api/admin/listings/${itemId}/status`, {
@@ -3849,10 +4043,10 @@ function AdminDashboardPage() {
           <section className="admin-stat-grid" aria-label="Thống kê">
             {[
               ["Tài khoản", dashboard?.accountCount],
-              ["Đang hoạt động", dashboard?.activeAccountCount],
+              ["Đang trực tuyến", dashboard?.onlineAccountCount],
               ["Quản trị viên", dashboard?.adminCount],
               ["Tổng tin đăng", dashboard?.listingCount],
-              ["Đang khả dụng", dashboard?.availableListingCount],
+              ["Đang hiển thị", dashboard?.availableListingCount],
               ["Chờ duyệt", dashboard?.pendingReviewCount],
             ].map(([label, count]) => (
               <article className="admin-stat-card" key={label}>
@@ -3877,7 +4071,9 @@ function AdminDashboardPage() {
                     <th>Tài khoản</th>
                     <th>Email</th>
                     <th>Vai trò</th>
-                    <th>Trạng thái</th>
+                    <th>Trạng thái truy cập</th>
+                    <th>Trạng thái tài khoản</th>
+                    <th>Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -3904,17 +4100,52 @@ function AdminDashboardPage() {
                         </select>
                       </td>
                       <td>
+                        <span
+                          className={`admin-presence${account.online ? " online" : ""}`}
+                        >
+                          <span className="admin-presence-dot" aria-hidden="true" />
+                          {account.online
+                            ? "Đang trực tuyến"
+                            : formatLastActivity(account.lastActivityAt)}
+                        </span>
+                      </td>
+                      <td>
                         <button
                           className={`admin-status-toggle${account.active ? " active" : ""}`}
                           type="button"
                           aria-pressed={account.active}
+                          aria-label={
+                            account.active
+                              ? `Vô hiệu hóa tài khoản ${account.username}`
+                              : `Kích hoạt tài khoản ${account.username}`
+                          }
                           onClick={() =>
                             updateAccount(account.userId, "status", {
                               active: !account.active,
                             })
                           }
                         >
-                          {account.active ? "Đang hoạt động" : "Đã khóa"}
+                          {account.active ? "Đã kích hoạt" : "Đã khóa"}
+                        </button>
+                      </td>
+                      <td>
+                        <button
+                          className="admin-delete-btn"
+                          type="button"
+                          disabled={
+                            deletingAccountId === account.userId ||
+                            account.username === profile?.username
+                          }
+                          title={
+                            account.username === profile?.username
+                              ? "Không thể tự xóa tài khoản quản trị"
+                              : "Xóa vĩnh viễn tài khoản"
+                          }
+                          onClick={() => deleteAccount(account)}
+                        >
+                          {deletingAccountId === account.userId
+                            ? "Đang xóa..."
+                            : "Xóa"}
                         </button>
                       </td>
                     </tr>
@@ -3989,9 +4220,38 @@ function AdminDashboardPage() {
   );
 }
 
+// Chọn trang React theo thuộc tính data-page và duy trì phiên thực thời.
 function App() {
   const { loggedIn } = useSession();
   const page = document.body.dataset.page;
+  useEffect(() => {
+    if (!loggedIn || !localStorage.getItem(TOKEN_KEY)) return undefined;
+    let active = true;
+    let inFlight = false;
+    const reportActivity = async () => {
+      if (!active || inFlight || document.visibilityState === "hidden") return;
+      inFlight = true;
+      try {
+        await request("/api/users/me/activity", { method: "POST" });
+      } catch (error) {
+        console.error("Could not update account activity status.", error);
+      } finally {
+        inFlight = false;
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") reportActivity();
+    };
+    reportActivity();
+    const interval = window.setInterval(reportActivity, 30000);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [loggedIn]);
+
   useEffect(() => {
     if (!loggedIn) return undefined;
     const token = localStorage.getItem(TOKEN_KEY);

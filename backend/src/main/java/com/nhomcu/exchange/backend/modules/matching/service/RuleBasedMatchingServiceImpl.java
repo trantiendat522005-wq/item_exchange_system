@@ -48,6 +48,7 @@ public class RuleBasedMatchingServiceImpl implements IMatchingService {
         this.matchingPolicy = matchingPolicy;
     }
 
+    /** Tìm món theo bộ lọc cơ bản: danh mục, khu vực, tình trạng và giá. */
     @Override
     public List<Item> findMatchedItems(Long currentUserId, MatchingRequest request) {
         List<Item> allItems = itemRepository.findAll();
@@ -75,6 +76,7 @@ public class RuleBasedMatchingServiceImpl implements IMatchingService {
                 .toList();
     }
 
+    /** Lọc và xếp hạng ứng viên dựa trên món đổi, nhu cầu và vị trí. */
     @Override
     @Transactional(readOnly = true)
     public List<MatchCandidateResponse> findCandidates(String currentUsername, MatchingQueryRequest query) {
@@ -107,6 +109,7 @@ public class RuleBasedMatchingServiceImpl implements IMatchingService {
                 .toList();
     }
 
+    /** Ghi nhận lượt thích/bỏ qua và xác định khi hai bên tạo match hai chiều. */
     @Override
     @Transactional
     public MatchResultResponse swipe(String currentUsername, MatchSwipeRequest request) {

@@ -2,6 +2,7 @@ package com.nhomcu.exchange.backend.modules.item.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -33,48 +34,59 @@ class ItemServiceTest {
     }
 
     @Test
-    void updateAvailableItemUpdatesOnlyOwnedAvailableItem() {
+    void updateOwnedItemResubmitsChangesForApproval() {
         Item item = availableItem(7L, 3L);
         when(itemRepository.findById(7L)).thenReturn(Optional.of(item));
         when(itemRepository.save(item)).thenReturn(item);
 
-        Item updated = itemService.updateAvailableItem(7L, 3L, itemRequest("Updated title"));
+        Item updated = itemService.updateOwnedItem(7L, 3L, itemRequest("Updated title"));
 
         assertEquals("Updated title", updated.getTitle());
         assertEquals("updated-title-7", updated.getSlug());
-        assertEquals("AVAILABLE", updated.getStatus());
+        assertEquals("PENDING_APPROVAL", updated.getStatus());
         verify(itemRepository).save(item);
     }
 
     @Test
-    void updateAvailableItemRejectsAnotherOwnersItem() {
-        Item item = availableItem(7L, 3L);
-        when(itemRepository.findById(7L)).thenReturn(Optional.of(item));
+    void createItemSubmitsItForApprovalInsteadOfPublishingImmediately() {
+        when(itemRepository.save(any(Item.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> itemService.updateAvailableItem(7L, 4L, itemRequest("Updated title")));
+        Item created = itemService.createItem(itemRequest("New item"), 3L);
+
+        assertEquals("PENDING_APPROVAL", created.getStatus());
+        assertEquals(3L, created.getUserId());
     }
 
     @Test
-    void updateAvailableItemRejectsHiddenListings() {
+    void updateOwnedItemRejectsAnotherOwnersItem() {
         Item item = availableItem(7L, 3L);
-        item.setStatus("HIDDEN");
         when(itemRepository.findById(7L)).thenReturn(Optional.of(item));
 
         assertThrows(
                 IllegalArgumentException.class,
-                () -> itemService.updateAvailableItem(7L, 3L, itemRequest("Updated title")));
+                () -> itemService.updateOwnedItem(7L, 4L, itemRequest("Updated title")));
+    }
+
+    @Test
+    void updateOwnedItemRejectsListingsAlreadyInTrade() {
+        Item item = availableItem(7L, 3L);
+        item.setStatus("TRADING");
+        when(itemRepository.findById(7L)).thenReturn(Optional.of(item));
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> itemService.updateOwnedItem(7L, 3L, itemRequest("Updated title")));
         verify(itemRepository, never()).save(item);
     }
 
     @Test
-    void hideAvailableItemSetsHiddenStatusWithoutDeletingRecord() {
+    void hideOwnedItemSetsHiddenStatusWithoutDeletingRecord() {
         Item item = availableItem(7L, 3L);
         when(itemRepository.findById(7L)).thenReturn(Optional.of(item));
         when(itemRepository.save(item)).thenReturn(item);
 
-        itemService.hideAvailableItem(7L, 3L);
+        itemService.hideOwnedItem(7L, 3L);
 
         assertEquals("HIDDEN", item.getStatus());
         verify(itemRepository).save(item);

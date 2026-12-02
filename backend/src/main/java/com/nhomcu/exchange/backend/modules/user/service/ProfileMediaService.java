@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Comparator;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -14,6 +15,7 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class ProfileMediaService {
 
+    // Giới hạn dung lượng để tránh lưu hoặc xử lý tệp ảnh quá lớn.
     private static final long MAX_IMAGE_SIZE = 5L * 1024 * 1024;
     private final Path uploadRoot;
 
@@ -21,6 +23,7 @@ public class ProfileMediaService {
         uploadRoot = Path.of(uploadDirectory).toAbsolutePath().normalize();
     }
 
+    /** Kiểm tra và lưu ảnh đại diện hoặc ảnh bìa theo thư mục của tài khoản. */
     public String storeProfileImage(Long userId, String imageKind, MultipartFile image) {
         if (image == null || image.isEmpty()) {
             throw new IllegalArgumentException("Vui lòng chọn ảnh cần tải lên.");
@@ -57,6 +60,7 @@ public class ProfileMediaService {
         return "/uploads/" + userId + "/" + filename;
     }
 
+    /** Xóa ảnh cũ trên máy chủ khi URL thuộc thư mục uploads hợp lệ. */
     public void deleteLocalImage(String imageUrl) {
         if (imageUrl == null || !imageUrl.startsWith("/uploads/")) {
             return;
@@ -69,6 +73,25 @@ public class ProfileMediaService {
             Files.deleteIfExists(imagePath);
         } catch (IOException exception) {
             throw new IllegalStateException("Không thể dọn ảnh hồ sơ cũ.", exception);
+        }
+    }
+
+    /** Dọn toàn bộ thư mục media khi tài khoản bị quản trị viên xóa. */
+    public void deleteUserFiles(Long userId) {
+        Path userDirectory = uploadRoot.resolve(String.valueOf(userId)).normalize();
+        if (!userDirectory.startsWith(uploadRoot)) {
+            throw new IllegalArgumentException("Đường dẫn thư mục hồ sơ không hợp lệ.");
+        }
+        try {
+            if (Files.exists(userDirectory)) {
+                try (var paths = Files.walk(userDirectory)) {
+                    for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
+                        Files.deleteIfExists(path);
+                    }
+                }
+            }
+        } catch (IOException exception) {
+            throw new IllegalStateException("Không thể dọn ảnh hồ sơ của tài khoản.", exception);
         }
     }
 }

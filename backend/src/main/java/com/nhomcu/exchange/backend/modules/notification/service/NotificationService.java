@@ -37,6 +37,7 @@ public class NotificationService {
         this.messagingTemplate = messagingTemplate;
     }
 
+    /** Lấy thông báo theo người nhận và sắp xếp mới nhất trước. */
     @Transactional(readOnly = true)
     public List<Notification> findForUser(String username) {
         User user = userRepository.findByUsername(username)
@@ -44,6 +45,7 @@ public class NotificationService {
         return notificationRepository.findByUserIdOrderByCreatedAtDesc(user.getId());
     }
 
+    /** Đánh dấu thông báo thuộc người dùng hiện tại đã đọc. */
     @Transactional
     public Notification markRead(String username, Long notificationId) {
         User user = userRepository.findByUsername(username)
@@ -54,6 +56,7 @@ public class NotificationService {
         return notificationRepository.save(notification);
     }
 
+    /** Tạo thông báo tin nhắn, lưu lịch sử và phát sự kiện WebSocket sau commit. */
     @Transactional
     public Notification createNewMessageNotification(
             User recipient,

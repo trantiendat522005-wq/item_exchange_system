@@ -24,6 +24,7 @@ import com.nhomcu.exchange.backend.modules.user.repository.UserRepository;
 
 @Controller
 public class ChatWebSocketController {
+    // Ghi nhận lỗi giao tin nhắn qua WebSocket mà không chặn giao dịch đã lưu.
     private static final Logger logger = LoggerFactory.getLogger(ChatWebSocketController.class);
 
     private final ChatMessageRepository chatMessageRepository;
@@ -45,6 +46,7 @@ public class ChatWebSocketController {
         this.messagingTemplate = messagingTemplate;
     }
 
+    /** Nhận tin nhắn WebSocket, lưu dữ liệu và phát tin cho hai bên hội thoại. */
     @MessageMapping("/chat/{conversationId}")
     @Transactional
     public void send(

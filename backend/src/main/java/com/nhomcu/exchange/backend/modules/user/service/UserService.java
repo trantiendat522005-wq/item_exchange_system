@@ -101,6 +101,7 @@ public class UserService {
         return jwtTokenUtils.generateToken(user.getUsername());
     }
 
+    /** Tạo mã đặt lại có thời hạn và mã hóa trước khi lưu vào cơ sở dữ liệu. */
     public void requestPasswordReset(String email) {
         if (!passwordResetEmailService.isConfigured()) {
             throw new PasswordResetEmailService.ConfigurationException();
@@ -120,6 +121,7 @@ public class UserService {
         });
     }
 
+    /** Xác minh mã đặt lại còn hiệu lực và thay mật khẩu bằng mã băm mới. */
     @Transactional
     public void resetPassword(ResetPasswordRequest request) {
         if (!request.newPassword().equals(request.confirmPassword())) {

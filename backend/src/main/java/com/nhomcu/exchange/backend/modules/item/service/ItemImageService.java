@@ -3,6 +3,8 @@ package com.nhomcu.exchange.backend.modules.item.service;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -32,6 +34,7 @@ public class ItemImageService {
         this.uploadRoot = Path.of(uploadDirectory).toAbsolutePath().normalize();
     }
 
+    /** Tải ảnh mới cho tin đăng sau khi xác nhận người dùng sở hữu món đồ. */
     @Transactional
     public ItemImage upload(Long itemId, Long ownerId, MultipartFile file) throws IOException {
         Item item = itemRepository.findById(itemId)
@@ -67,6 +70,27 @@ public class ItemImageService {
         image.setThumbnail(itemImageRepository.findFirstByItemIdOrderByThumbnailDescDisplayOrderAsc(itemId).isEmpty());
         image.setDisplayOrder((int) itemImageRepository.countByItemId(itemId));
         return itemImageRepository.save(image);
+    }
+
+    /** Xóa toàn bộ tệp ảnh vật lý khi các món đồ bị quản trị viên loại bỏ. */
+    public void deleteItemFiles(List<Long> itemIds) {
+        try {
+            for (Long itemId : itemIds) {
+                Path itemDirectory = uploadRoot.resolve("items").resolve(String.valueOf(itemId)).normalize();
+                if (!itemDirectory.startsWith(uploadRoot)) {
+                    throw new IllegalArgumentException("Đường dẫn thư mục ảnh món đồ không hợp lệ.");
+                }
+                if (Files.exists(itemDirectory)) {
+                    try (var paths = Files.walk(itemDirectory)) {
+                        for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
+                            Files.deleteIfExists(path);
+                        }
+                    }
+                }
+            }
+        } catch (IOException exception) {
+            throw new IllegalStateException("Không thể dọn ảnh các tin đăng của tài khoản.", exception);
+        }
     }
 
     private String extension(String originalFilename) {

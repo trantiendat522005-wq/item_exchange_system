@@ -44,9 +44,11 @@ public class Item {
     private BigDecimal estimatedValue = BigDecimal.ZERO;
 
     @Column(name = "exchange_preference", columnDefinition = "NVARCHAR(MAX)")
+    // Mô tả loại món hoặc đặc điểm người bán mong muốn đổi lấy.
     private String exchangePreference;
 
     @Column(name = "preferred_category_id")
+    // Danh mục mong muốn nhận đổi, có thể khác danh mục của món đang đăng.
     private Integer preferredCategoryId;
 
     @Column(name = "trade_method", length = 20)

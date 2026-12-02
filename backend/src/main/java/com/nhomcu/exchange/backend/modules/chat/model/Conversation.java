@@ -21,9 +21,11 @@ public class Conversation {
     private Long conversationId;
 
     @Column(name = "user_low_id", nullable = false)
+    // ID thấp hơn được lưu để duy trì cặp người tham gia duy nhất không phụ thuộc thứ tự tạo.
     private Long userLowId;
 
     @Column(name = "user_high_id", nullable = false)
+    // ID cao hơn, ghép cùng userLowId thành khóa duy nhất của hội thoại.
     private Long userHighId;
 
     @Column(name = "topic", length = 200)

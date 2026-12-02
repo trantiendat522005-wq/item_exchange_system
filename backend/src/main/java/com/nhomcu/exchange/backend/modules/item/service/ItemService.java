@@ -1,6 +1,8 @@
 package com.nhomcu.exchange.backend.modules.item.service;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,6 +14,11 @@ import com.nhomcu.exchange.backend.modules.item.repository.ItemRepository;
 @Service
 public class ItemService {
 
+    private static final Set<String> EDITABLE_STATUSES =
+            Set.of("AVAILABLE", "PENDING_APPROVAL", "REJECTED", "HIDDEN");
+    private static final Set<String> HIDEABLE_STATUSES =
+            Set.of("AVAILABLE", "PENDING_APPROVAL", "REJECTED");
+
     private final ItemRepository itemRepository;
 
     public ItemService(ItemRepository itemRepository) {
@@ -19,12 +26,14 @@ public class ItemService {
     }
 
     // Lấy toàn bộ danh sách đồ đang sẵn sàng giao dịch
+    /** Lấy các món đồ đang ở trạng thái có thể trao đổi. */
     public List<Item> getAllAvailableItems() {
         return itemRepository.findByStatus("AVAILABLE");
     }
 
-    public List<Item> getAvailableItemsByUserId(Long userId) {
-        return itemRepository.findByUserIdAndStatus(userId, "AVAILABLE");
+    /** Lấy toàn bộ tin đăng thuộc một người dùng, kể cả tin chưa công khai. */
+    public List<Item> getItemsByUserId(Long userId) {
+        return itemRepository.findByUserId(userId);
     }
 
     // Tạo slug đơn giản từ tiêu đề
@@ -42,37 +51,46 @@ public class ItemService {
     }
 
     // Xử lý logic đăng đồ mới
+    /** Tạo tin đăng mới từ dữ liệu form và gán chủ sở hữu đang đăng nhập. */
     public Item createItem(ItemRequest request, Long userId) {
         Item item = new Item();
         item.setUserId(userId);
         applyRequest(item, request);
         item.setSlug(generateSlug(request.getTitle()) + "-" + System.currentTimeMillis());
-        item.setStatus("AVAILABLE");
+        item.setStatus("PENDING_APPROVAL");
         return itemRepository.save(item);
     }
 
+    /** Cập nhật tin đăng khi người gọi là chủ sở hữu và tin còn chỉnh sửa được. */
     @Transactional
-    public Item updateAvailableItem(Long itemId, Long ownerId, ItemRequest request) {
+    public Item updateOwnedItem(Long itemId, Long ownerId, ItemRequest request) {
         Item item = itemRepository.findById(itemId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy món đồ."));
-        if (!ownerId.equals(item.getUserId()) || !"AVAILABLE".equalsIgnoreCase(item.getStatus())) {
-            throw new IllegalArgumentException("Không tìm thấy món đồ khả dụng thuộc tài khoản của bạn.");
+        if (!ownerId.equals(item.getUserId()) || !hasStatus(item, EDITABLE_STATUSES)) {
+            throw new IllegalArgumentException("Không tìm thấy bài đăng có thể chỉnh sửa thuộc tài khoản của bạn.");
         }
 
         applyRequest(item, request);
         item.setSlug(generateSlug(request.getTitle()) + "-" + item.getItemId());
+        item.setStatus("PENDING_APPROVAL");
         return itemRepository.save(item);
     }
 
+    /** Ẩn tin đăng khỏi danh sách trao đổi thay vì xóa dữ liệu. */
     @Transactional
-    public void hideAvailableItem(Long itemId, Long ownerId) {
+    public void hideOwnedItem(Long itemId, Long ownerId) {
         Item item = itemRepository.findById(itemId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy món đồ."));
-        if (!ownerId.equals(item.getUserId()) || !"AVAILABLE".equalsIgnoreCase(item.getStatus())) {
-            throw new IllegalArgumentException("Không tìm thấy món đồ khả dụng thuộc tài khoản của bạn.");
+        if (!ownerId.equals(item.getUserId()) || !hasStatus(item, HIDEABLE_STATUSES)) {
+            throw new IllegalArgumentException("Không tìm thấy bài đăng có thể ẩn thuộc tài khoản của bạn.");
         }
         item.setStatus("HIDDEN");
         itemRepository.save(item);
+    }
+
+    private boolean hasStatus(Item item, Set<String> statuses) {
+        return item.getStatus() != null
+                && statuses.contains(item.getStatus().toUpperCase(Locale.ROOT));
     }
 
     private void applyRequest(Item item, ItemRequest request) {

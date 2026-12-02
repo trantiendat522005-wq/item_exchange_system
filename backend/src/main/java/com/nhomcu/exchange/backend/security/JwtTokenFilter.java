@@ -27,6 +27,7 @@ public class JwtTokenFilter extends OncePerRequestFilter {
         this.userDetailsService = userDetailsService;
     }
 
+    /** Trích xuất JWT từ request, xác thực và thiết lập thông tin đăng nhập cho SecurityContext. */
     @Override
     protected void doFilterInternal(HttpServletRequest request, 
                                     HttpServletResponse response, 

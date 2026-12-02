@@ -48,6 +48,7 @@ public class MatchingController {
         this.userRepository = userRepository;
     }
 
+    /** Gợi ý món đồ có thể trao đổi với món offered item hiện tại. */
     @GetMapping("/suggestions")
     public ResponseEntity<?> suggestions(
             @RequestParam Long offeredItemId,
@@ -61,6 +62,7 @@ public class MatchingController {
         }
     }
 
+    /** Tạo yêu cầu ghép cặp trao đổi giữa hai người dùng. */
     @PostMapping("/requests")
     public ResponseEntity<?> createRequest(
             @Valid @RequestBody CreateMatchRequest request,
@@ -73,6 +75,7 @@ public class MatchingController {
         }
     }
 
+    /** Lấy các yêu cầu matching mà người dùng đã gửi hoặc đã nhận. */
     @GetMapping("/requests")
     public ResponseEntity<?> getRequests(Authentication authentication) {
         try {
@@ -83,6 +86,7 @@ public class MatchingController {
         }
     }
 
+    /** Chấp nhận yêu cầu matching và mở cơ hội tạo hội thoại trao đổi. */
     @PostMapping("/requests/{matchId}/accept")
     public ResponseEntity<?> acceptRequest(@PathVariable Long matchId, Authentication authentication) {
         try {
@@ -93,6 +97,7 @@ public class MatchingController {
         }
     }
 
+    /** Từ chối yêu cầu matching. */
     @PostMapping("/requests/{matchId}/reject")
     public ResponseEntity<?> rejectRequest(@PathVariable Long matchId, Authentication authentication) {
         try {
@@ -104,6 +109,7 @@ public class MatchingController {
     }
 
     // [GIỮ NGUYÊN] Endpoint tìm kiếm theo bộ lọc cũ
+    /** Tìm món đồ phù hợp theo tiêu chí matching truyền vào. */
     @PostMapping("/search")
     public ResponseEntity<MatchingResponse> getMatchedItems(Authentication authentication, @RequestBody MatchingRequest request) {
         String username = authentication.getName();

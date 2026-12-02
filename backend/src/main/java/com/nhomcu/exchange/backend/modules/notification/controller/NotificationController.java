@@ -24,12 +24,14 @@ public class NotificationController {
         this.notificationService = notificationService;
     }
 
+    /** Lấy tất cả thông báo thuộc người dùng đang đăng nhập. */
     @GetMapping
     public ResponseEntity<ApiResponse<List<Notification>>> list(Authentication authentication) {
         return ResponseEntity.ok(ApiResponse.success(
                 notificationService.findForUser(authentication.getName()), "Lấy thông báo thành công."));
     }
 
+    /** Đánh dấu một thông báo đã được người dùng đọc. */
     @PostMapping("/{notificationId}/read")
     public ResponseEntity<ApiResponse<Notification>> markRead(
             @PathVariable Long notificationId,

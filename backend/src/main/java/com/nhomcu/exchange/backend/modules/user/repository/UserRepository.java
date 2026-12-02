@@ -1,5 +1,6 @@
 package com.nhomcu.exchange.backend.modules.user.repository;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -15,6 +16,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     boolean existsByEmailAndIdNot(String email, Long id);
     boolean existsByPhoneNumberAndIdNot(String phoneNumber, Long id);
     long countByIsActiveTrue();
+    long countByIsActiveTrueAndLastActivityAtAfter(LocalDateTime lastActivityAt);
     long countByIsActiveFalse();
     long countByRoleRoleName(String roleName);
     long countByRoleRoleNameAndIsActiveTrue(String roleName);

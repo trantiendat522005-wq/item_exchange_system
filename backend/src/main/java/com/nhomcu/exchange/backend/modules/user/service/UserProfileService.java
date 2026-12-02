@@ -23,11 +23,23 @@ public class UserProfileService {
         this.profileMediaService = profileMediaService;
     }
 
+    /** Trả về dữ liệu hồ sơ công khai và quyền vai trò của tài khoản. */
     @Transactional(readOnly = true)
     public UserProfileResponse getProfile(String username) {
         return toResponse(findUser(username));
     }
 
+    /** Cập nhật thời điểm hoạt động gần nhất nếu tài khoản đang hoạt động. */
+    @Transactional
+    public void recordActivity(String username) {
+        User user = findUser(username);
+        if (Boolean.TRUE.equals(user.getIsActive())) {
+            user.setLastActivityAt(LocalDateTime.now());
+            userRepository.save(user);
+        }
+    }
+
+    /** Cập nhật thông tin hồ sơ sau khi kiểm tra email và số điện thoại chưa trùng. */
     @Transactional
     public UserProfileResponse updateProfile(String username, UpdateUserProfileRequest request) {
         User user = findUser(username);
@@ -52,6 +64,7 @@ public class UserProfileService {
         return toResponse(userRepository.save(user));
     }
 
+    /** Lưu ảnh đại diện hoặc ảnh bìa và thay thế URL cũ trong hồ sơ. */
     @Transactional
     public UserProfileResponse updateImage(String username, String imageKind, MultipartFile image) {
         User user = findUser(username);

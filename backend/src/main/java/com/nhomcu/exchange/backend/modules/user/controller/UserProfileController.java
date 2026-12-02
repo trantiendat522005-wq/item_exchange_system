@@ -30,6 +30,7 @@ public class UserProfileController {
         this.userProfileService = userProfileService;
     }
 
+    /** Trả về hồ sơ của tài khoản đang đăng nhập. */
     @GetMapping
     public ResponseEntity<ApiResponse<UserProfileResponse>> getProfile(Authentication authentication) {
         return ResponseEntity.ok(ApiResponse.success(
@@ -38,6 +39,14 @@ public class UserProfileController {
         ));
     }
 
+    /** Cập nhật dấu thời gian hoạt động cuối để phục vụ trạng thái trực tuyến. */
+    @PostMapping("/activity")
+    public ResponseEntity<ApiResponse<Void>> recordActivity(Authentication authentication) {
+        userProfileService.recordActivity(authentication.getName());
+        return ResponseEntity.ok(ApiResponse.success(null, "Đã cập nhật trạng thái hoạt động."));
+    }
+
+    /** Cập nhật thông tin cá nhân sau khi kiểm tra các ràng buộc duy nhất. */
     @PutMapping
     public ResponseEntity<ApiResponse<UserProfileResponse>> updateProfile(
             @Valid @RequestBody UpdateUserProfileRequest request,
@@ -55,6 +64,7 @@ public class UserProfileController {
         }
     }
 
+    /** Tải ảnh đại diện và thay thế ảnh hiện tại của tài khoản. */
     @PostMapping(value = "/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<UserProfileResponse>> uploadAvatar(
             @RequestParam("file") MultipartFile file,
@@ -63,6 +73,7 @@ public class UserProfileController {
         return upload("avatar", file, authentication);
     }
 
+    /** Tải ảnh bìa và thay thế ảnh hiện tại của tài khoản. */
     @PostMapping(value = "/cover", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<UserProfileResponse>> uploadCover(
             @RequestParam("file") MultipartFile file,

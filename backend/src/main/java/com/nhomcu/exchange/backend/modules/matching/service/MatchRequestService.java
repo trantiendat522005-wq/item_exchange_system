@@ -53,6 +53,7 @@ public class MatchRequestService {
         this.matchingPolicy = matchingPolicy;
     }
 
+    /** Tạo danh sách gợi ý dựa trên quyền sở hữu và tính tương thích hai chiều. */
     @Transactional(readOnly = true)
     public List<MatchCandidateResponse> suggestions(String username, Long offeredItemId) {
         User user = currentUser(username);
@@ -67,6 +68,7 @@ public class MatchRequestService {
                 .toList();
     }
 
+    /** Lưu yêu cầu matching và phát thông tin cho chủ món đồ được yêu cầu. */
     @Transactional
     public PersistentMatchRequest create(String username, CreateMatchRequest request) {
         User requester = currentUser(username);
@@ -100,6 +102,7 @@ public class MatchRequestService {
         }
     }
 
+    /** Tổng hợp yêu cầu gửi đi và nhận về để hiển thị theo thời gian mới nhất. */
     @Transactional(readOnly = true)
     public List<MatchRequestResponse> requests(String username) {
         User user = currentUser(username);
@@ -134,6 +137,7 @@ public class MatchRequestService {
                 match.getConversationId());
     }
 
+    /** Chấp nhận một yêu cầu, đánh dấu hai món đang giao dịch và tạo hội thoại. */
     @Transactional
     public PersistentMatchRequest accept(String username, Long matchId) {
         User user = currentUser(username);

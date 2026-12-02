@@ -7,25 +7,42 @@ export const TOKEN_KEY = "doi-do-token";
 export const PROFILE_KEY = "doi-do-profile";
 export const pageUrl = (page, query = "") => `${page}.html${query}`;
 
+// Chuyển dữ liệu văn bản thành chuỗi an toàn khi chèn vào HTML.
 export function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   })[char]);
 }
 
+// Định dạng giá tiền theo chuẩn Việt Nam hoặc báo giá chưa xác định.
 export function formatMoney(value) {
   const amount = Number(value);
-  return Number.isFinite(amount) ? `${new Intl.NumberFormat("vi-VN").format(amount)} ₫` : "Thỏa thuận";
+  return Number.isFinite(amount) ? `${new Intl.NumberFormat("vi-VN").format(amount)} VND` : "Thỏa thuận";
 }
 
+// Chuyển trạng thái tình trạng sản phẩm sang nhãn hiển thị.
 export function conditionLabel(value) {
   return ({ LIKE_NEW: "Như mới", USED_GOOD: "Đã qua sử dụng · tốt", USED: "Đã qua sử dụng" })[value] || value || "Chưa cập nhật";
 }
 
+// Chuyển trạng thái duyệt và giao dịch của món đồ sang nhãn hiển thị.
+export function itemStatusLabel(value) {
+  return ({
+    PENDING_APPROVAL: "Chờ duyệt",
+    AVAILABLE: "Đang hiển thị",
+    HIDDEN: "Đã ẩn",
+    REJECTED: "Bị từ chối",
+    TRADING: "Đang giao dịch",
+    EXCHANGED: "Đã trao đổi",
+  })[value] || value || "Không rõ";
+}
+
+// Chuyển phương thức trao đổi sang nhãn thuận tiện cho người dùng.
 export function tradeLabel(value) {
   return ({ BOTH: "Trao đổi hoặc bán", EXCHANGE: "Trao đổi", SELL: "Bán" })[value] || value || "Chưa cập nhật";
 }
 
+// Chọn biểu tượng danh mục dựa trên tên danh mục.
 export function categoryEmoji(category) {
   const name = (category?.categoryName || "").toLowerCase();
   if (/điện tử|điện thoại/.test(name)) return "📱";
@@ -37,6 +54,7 @@ export function categoryEmoji(category) {
   return "🧩";
 }
 
+// Chọn biểu tượng sản phẩm dựa trên tiêu đề hoặc mã danh mục.
 export function itemEmoji(item) {
   const text = `${item.title ?? ""} ${item.categoryId ?? ""}`.toLowerCase();
   if (/sách|book/.test(text)) return "📚";
@@ -48,11 +66,13 @@ export function itemEmoji(item) {
   return "📦";
 }
 
+// Lấy ký tự đầu của tên đăng nhập để dùng làm avatar dự phòng.
 export function profileInitial(profile) {
   const username = String(profile?.username ?? "").trim();
   return [...username][0]?.toLocaleUpperCase("vi") || "👤";
 }
 
+// Kiểm tra và chỉ trả về đường dẫn avatar hợp lệ do máy chủ cung cấp.
 export function profileAvatarUrl(profile) {
   const avatarUrl = String(profile?.avatarUrl ?? "").trim();
   return /^\/uploads\/\d+\/avatar-[\w-]+\.(?:jpe?g|png|webp)$/i.test(avatarUrl)
@@ -60,6 +80,7 @@ export function profileAvatarUrl(profile) {
     : "";
 }
 
+// Ưu tiên tên đầy đủ, sau đó dùng tên đăng nhập làm tên hiển thị.
 export function profileDisplayName(profile, fallback = "Tài khoản") {
   const fullName = String(profile?.fullName ?? "").trim();
   if (fullName && !/[?\uFFFD]/.test(fullName)) return fullName;
@@ -68,6 +89,7 @@ export function profileDisplayName(profile, fallback = "Tài khoản") {
   return username && !/[?\uFFFD]/.test(username) ? username : fallback;
 }
 
+// Xác định tin nhắn có thuộc tài khoản hiện tại hay không.
 export function isOwnChatMessage(message, profile) {
   const currentUserId = profile?.userId ?? profile?.id;
   return currentUserId != null
@@ -75,6 +97,7 @@ export function isOwnChatMessage(message, profile) {
     && String(message.senderId) === String(currentUserId);
 }
 
+// Tạo nội dung thông báo ngắn gọn từ sự kiện giao dịch hoặc tin nhắn.
 export function notificationMessageFromEvent(event) {
   const partner = event?.partnerName || event?.partnerUsername || "Một thành viên";
   const offeredItem = event?.offeredItemTitle || "món đồ được đề nghị";
@@ -96,6 +119,7 @@ export function notificationMessageFromEvent(event) {
   return "Bạn có thông báo mới về yêu cầu trao đổi.";
 }
 
+// Ưu tiên danh mục từ máy chủ, hoặc suy ra danh mục từ danh sách sản phẩm.
 export function categoriesFromItems(items, databaseCategories = []) {
   if (databaseCategories.length) return databaseCategories;
   const categoryNames = new Map([
@@ -114,22 +138,26 @@ export function categoriesFromItems(items, databaseCategories = []) {
   }));
 }
 
+// Chuẩn hóa URL tài nguyên để trỏ tới API hoặc giữ nguyên URL ngoài.
 export function assetUrl(url) {
   if (!url) return "";
   if (/^(https?:|data:|blob:)/i.test(url)) return url;
   return `${API_BASE}${url.startsWith("/") ? url : `/${url}`}`;
 }
 
+// Lưu hồ sơ đăng nhập và phát tín hiệu để giao diện đồng bộ.
 export function storeProfile(profile) {
   localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
   window.dispatchEvent(new Event("authchange"));
 }
 
+// Xóa dữ liệu phiên đăng nhập khỏi bộ nhớ trình duyệt.
 export function clearSession() {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(PROFILE_KEY);
 }
 
+// Gọi API chung: thêm token, phân tích phản hồi và phát hiện phiên hết hạn.
 export async function request(path, options = {}) {
   const headers = new Headers(options.headers || {});
   if (
@@ -191,6 +219,7 @@ export async function request(path, options = {}) {
   return payload;
 }
 
+// Thu thập nhanh các trường có tên trong form thành object.
 export function formValues(form) {
   return Object.fromEntries(new FormData(form).entries());
 }

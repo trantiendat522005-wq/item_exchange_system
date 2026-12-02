@@ -19,6 +19,12 @@ The backend uses SQL authentication; create a SQL login on the target server
 and map it to `GoodsExchangeDB` with the required data access. The schema
 script intentionally does not create server logins or store credentials.
 
+## Apply database patches
+
+After the initial database setup, apply required scripts from
+`database\patches` to `GoodsExchangeDB`. The activity-status feature requires
+`2026-12-03_user-last-activity.sql` before running the updated backend.
+
 ## Configure SQL Server connection
 
 Copy `.env.example` to `.env`, then set `DB_URL`, `DB_USERNAME`, and

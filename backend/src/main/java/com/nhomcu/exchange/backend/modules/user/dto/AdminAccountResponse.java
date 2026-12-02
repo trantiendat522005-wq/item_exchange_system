@@ -9,6 +9,8 @@ public record AdminAccountResponse(
         String email,
         String roleName,
         boolean active,
+        boolean online,
+        LocalDateTime lastActivityAt,
         LocalDateTime createdAt
 ) {
 }

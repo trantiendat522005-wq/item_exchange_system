@@ -21,6 +21,7 @@ public class CategoryController {
         this.categoryRepository = categoryRepository;
     }
 
+    /** Lấy danh mục còn hoạt động để người dùng chọn khi đăng tin. */
     @GetMapping
     public ResponseEntity<ApiResponse<List<Category>>> getActiveCategories() {
         return ResponseEntity.ok(ApiResponse.success(

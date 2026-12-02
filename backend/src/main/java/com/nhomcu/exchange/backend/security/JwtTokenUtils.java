@@ -48,6 +48,7 @@ public class JwtTokenUtils {
                 .compact();
     }
 
+    /** Tạo JWT ngắn hạn dành riêng cho luồng đặt lại mật khẩu. */
     public String generatePasswordResetToken(String email) {
         Date now = new Date();
         return Jwts.builder()
@@ -59,6 +60,7 @@ public class JwtTokenUtils {
                 .compact();
     }
 
+    /** Đọc email và xác nhận token reset có đúng mục đích sử dụng. */
     public String extractPasswordResetEmail(String token) {
         Claims claims = Jwts.parserBuilder()
                 .setSigningKey(getSigningKey())

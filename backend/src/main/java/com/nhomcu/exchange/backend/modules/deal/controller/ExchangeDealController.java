@@ -28,12 +28,14 @@ public class ExchangeDealController {
         this.dealService = dealService;
     }
 
+    /** Liệt kê các yêu cầu trao đổi liên quan đến người dùng hiện tại. */
     @GetMapping
     public ResponseEntity<ApiResponse<List<DealResponse>>> list(Authentication authentication) {
         return ResponseEntity.ok(ApiResponse.success(
                 dealService.findForUser(authentication.getName()), "Lấy yêu cầu trao đổi thành công."));
     }
 
+    /** Tạo yêu cầu trao đổi từ hai món đồ do người dùng lựa chọn. */
     @PostMapping
     public ResponseEntity<?> create(
             @Valid @RequestBody CreateDealRequest request,
@@ -47,6 +49,7 @@ public class ExchangeDealController {
         }
     }
 
+    /** Chấp nhận yêu cầu và chuyển trạng thái trao đổi sang hợp lệ để thực hiện. */
     @PostMapping("/{dealId}/accept")
     public ResponseEntity<?> accept(@PathVariable Long dealId, Authentication authentication) {
         try {
@@ -58,6 +61,7 @@ public class ExchangeDealController {
         }
     }
 
+    /** Từ chối yêu cầu trao đổi do người dùng nhận. */
     @PostMapping("/{dealId}/reject")
     public ResponseEntity<?> reject(@PathVariable Long dealId, Authentication authentication) {
         try {

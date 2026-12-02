@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,6 +33,7 @@ public class AdminController {
         this.adminManagementService = adminManagementService;
     }
 
+    /** Lấy thống kê tổng quan dành cho màn hình quản trị. */
     @GetMapping("/dashboard")
     public ResponseEntity<ApiResponse<AdminDashboardResponse>> getDashboard() {
         return ResponseEntity.ok(ApiResponse.success(
@@ -40,6 +42,7 @@ public class AdminController {
         ));
     }
 
+    /** Liệt kê tài khoản để quản trị vai trò và trạng thái hoạt động. */
     @GetMapping("/accounts")
     public ResponseEntity<ApiResponse<List<AdminAccountResponse>>> getAccounts() {
         return ResponseEntity.ok(ApiResponse.success(
@@ -48,6 +51,7 @@ public class AdminController {
         ));
     }
 
+    /** Cập nhật vai trò của tài khoản theo chính sách quản trị. */
     @PatchMapping("/accounts/{accountId}/role")
     public ResponseEntity<ApiResponse<AdminAccountResponse>> updateRole(
             @PathVariable Long accountId,
@@ -70,6 +74,7 @@ public class AdminController {
         }
     }
 
+    /** Bật hoặc khóa tài khoản với các ràng buộc bảo vệ quản trị viên. */
     @PatchMapping("/accounts/{accountId}/status")
     public ResponseEntity<ApiResponse<AdminAccountResponse>> updateAccountStatus(
             @PathVariable Long accountId,
@@ -92,6 +97,23 @@ public class AdminController {
         }
     }
 
+    /** Xóa tài khoản và toàn bộ dữ liệu liên quan khỏi hệ thống. */
+    @DeleteMapping("/accounts/{accountId}")
+    public ResponseEntity<ApiResponse<Void>> deleteAccount(
+            @PathVariable Long accountId,
+            Authentication authentication
+    ) {
+        try {
+            adminManagementService.deleteAccount(accountId, authentication.getName());
+            return ResponseEntity.ok(ApiResponse.success(null, "Đã xóa vĩnh viễn tài khoản và dữ liệu liên quan."));
+        } catch (IllegalArgumentException exception) {
+            return ResponseEntity.badRequest().body(
+                    ApiResponse.error(400, "Không thể xóa tài khoản", exception.getMessage())
+            );
+        }
+    }
+
+    /** Lấy toàn bộ tin đăng để kiểm duyệt và quản lý. */
     @GetMapping("/listings")
     public ResponseEntity<ApiResponse<List<Item>>> getListings() {
         return ResponseEntity.ok(ApiResponse.success(
@@ -100,6 +122,7 @@ public class AdminController {
         ));
     }
 
+    /** Cập nhật trạng thái kiểm duyệt của tin đăng. */
     @PatchMapping("/listings/{itemId}/status")
     public ResponseEntity<ApiResponse<Item>> updateListingStatus(
             @PathVariable Long itemId,

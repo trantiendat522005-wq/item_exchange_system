@@ -799,8 +799,9 @@ h3 {
 
 .items-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-  gap: clamp(14px, 1.6vw, 18px);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 16px;
   padding: 8px 0 58px;
 }
 
@@ -842,6 +843,7 @@ h3 {
 /* Item Cards */
 .item-card {
   display: flex;
+  height: 100%;
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--line);
@@ -911,12 +913,18 @@ h3 {
 }
 
 .item-title {
+  display: -webkit-box;
+  height: 2.7em;
+  overflow: hidden;
   margin: 0 0 7px;
   font-size: 17px;
   line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .item-desc {
+  height: 42px;
   min-height: 42px;
   margin: 0 0 14px;
   color: var(--muted);
@@ -2698,6 +2706,12 @@ h3 {
   }
 }
 
+@media (max-width: 960px) {
+  .items-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 760px) {
   .match-shell {
     padding-top: 20px;
@@ -2787,7 +2801,7 @@ h3 {
   }
 
   .items-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .section-heading {
@@ -2959,7 +2973,7 @@ h3 {
   }
 
   .items-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .form-card {
@@ -3320,6 +3334,51 @@ h3 {
   border-color: #d7e8d5;
   background: #eff7ee;
   color: #35613b;
+}
+
+.admin-presence {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.admin-presence.online {
+  color: #35613b;
+  font-weight: 700;
+}
+
+.admin-presence-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #a7b0a7;
+}
+
+.admin-presence.online .admin-presence-dot {
+  background: #299454;
+  box-shadow: 0 0 0 3px #e4f4e9;
+}
+
+.admin-delete-btn {
+  padding: 7px 10px;
+  border: 1px solid #f1d7d1;
+  border-radius: 9px;
+  background: #fff2ef;
+  color: #9c3d2c;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.admin-delete-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 .admin-denied {

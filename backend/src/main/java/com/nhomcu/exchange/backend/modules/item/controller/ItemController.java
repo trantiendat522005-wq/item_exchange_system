@@ -52,6 +52,7 @@ public class ItemController {
         return ResponseEntity.ok(ApiResponse.success(items, "Lấy danh sách đồ thành công!"));
     }
 
+    /** Lấy tin đăng thuộc người dùng đang đăng nhập. */
     @GetMapping("/mine")
     public ResponseEntity<ApiResponse<List<Item>>> getMyItems(Authentication authentication) {
         if (authentication == null || !authentication.isAuthenticated()) {
@@ -64,7 +65,7 @@ public class ItemController {
         User user = userRepository.findByUsername(currentUsername)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy thông tin người dùng!"));
 
-        List<Item> myItems = itemService.getAvailableItemsByUserId(user.getId());
+        List<Item> myItems = itemService.getItemsByUserId(user.getId());
 
         return ResponseEntity.ok(ApiResponse.success(myItems, "Lấy danh sách đồ của bạn thành công!"));
     }
@@ -82,7 +83,7 @@ public class ItemController {
                     .orElseThrow(() -> new RuntimeException("Không tìm thấy thông tin người dùng!"));
 
             Item newItem = itemService.createItem(request, user.getId()); // Đổi từ getUserId() thành getId() (hoặc kiểm tra lại getter trong User.java)
-            return ResponseEntity.ok(ApiResponse.success(newItem, "Đăng tải món đồ thành công!"));
+            return ResponseEntity.ok(ApiResponse.success(newItem, "Đã gửi bài đăng để admin kiểm duyệt."));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(
                 ApiResponse.error(400, "Đăng đồ thất bại", e.getMessage())
@@ -90,6 +91,7 @@ public class ItemController {
         }
     }
 
+    /** Cập nhật tin đăng sau khi xác nhận quyền sở hữu. */
     @PutMapping("/{itemId}")
     public ResponseEntity<ApiResponse<Item>> updateItem(
             @PathVariable Long itemId,
@@ -103,7 +105,7 @@ public class ItemController {
         try {
             User user = userRepository.findByUsername(authentication.getName())
                     .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy thông tin người dùng."));
-            Item updatedItem = itemService.updateAvailableItem(itemId, user.getId(), request);
+            Item updatedItem = itemService.updateOwnedItem(itemId, user.getId(), request);
             return ResponseEntity.ok(ApiResponse.success(updatedItem, "Cập nhật món đồ thành công."));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest()
@@ -111,6 +113,7 @@ public class ItemController {
         }
     }
 
+    /** Ẩn tin đăng của chủ sở hữu khỏi danh sách trao đổi công khai. */
     @DeleteMapping("/{itemId}")
     public ResponseEntity<ApiResponse<Void>> hideItem(
             @PathVariable Long itemId,
@@ -123,7 +126,7 @@ public class ItemController {
         try {
             User user = userRepository.findByUsername(authentication.getName())
                     .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy thông tin người dùng."));
-            itemService.hideAvailableItem(itemId, user.getId());
+            itemService.hideOwnedItem(itemId, user.getId());
             return ResponseEntity.ok(ApiResponse.success(null, "Đã ẩn món đồ khỏi danh sách trao đổi."));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest()
@@ -131,6 +134,7 @@ public class ItemController {
         }
     }
 
+    /** Tải thêm ảnh cho tin đăng do người dùng sở hữu. */
     @PostMapping("/{itemId}/images")
     public ResponseEntity<ApiResponse<ItemImage>> uploadImage(
             @PathVariable Long itemId,

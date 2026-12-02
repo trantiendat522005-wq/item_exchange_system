@@ -65,6 +65,7 @@ public class ChatController {
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy người dùng hiện tại"));
     }
 
+    /** Trả về các cuộc hội thoại, tin nhắn mới nhất và người trò chuyện của người dùng hiện tại. */
     @GetMapping("/conversations")
     public ResponseEntity<List<Map<String, Object>>> getConversations(Authentication authentication) {
         User currentUser = getCurrentUser(authentication);
@@ -118,6 +119,7 @@ public class ChatController {
         return ResponseEntity.ok(conversations);
     }
 
+    /** Bắt đầu hoặc tái sử dụng hội thoại cho món đồ mà người dùng đang xem. */
     @PostMapping("/conversations")
     @Transactional
     public ResponseEntity<?> startConversation(
@@ -152,6 +154,7 @@ public class ChatController {
         }
     }
 
+    /** Lấy lịch sử tin nhắn; chỉ cho phép người tham gia hội thoại truy cập. */
     @GetMapping("/conversations/{conversationId}/messages")
     public ResponseEntity<?> getMessages(
             @PathVariable String conversationId,
@@ -178,6 +181,7 @@ public class ChatController {
         }
     }
 
+    /** Gửi tin nhắn trong hội thoại đã xác thực và tạo thông báo cho người nhận. */
     @PostMapping("/conversations/{conversationId}/messages")
     @Transactional
     public ResponseEntity<?> sendConversationMessage(
@@ -203,6 +207,7 @@ public class ChatController {
         }
     }
 
+    /** Gửi tin nhắn trực tiếp và tự động tạo hội thoại nếu chưa tồn tại. */
     @PostMapping("/messages")
     @Transactional
     public ResponseEntity<ApiResponse<ChatMessage>> sendMessage(
