@@ -1,0 +1,56 @@
+HƯỚNG DẪN CHẠY VÀ SỬ DỤNG ỨNG DỤNG ĐỔI ĐỒ
+
+I. ĐIỀU KIỆN
+- Cài Java 22, Node.js/npm và Microsoft SQL Server.
+- Mở SQL Server và đảm bảo database đã được tạo.
+- Kiểm tra cấu hình kết nối database trong:
+  backend/src/main/resources/application.properties
+  Không chia sẻ username/password database lên nơi công khai.
+
+II. CHẠY ỨNG DỤNG
+Cần mở hai cửa sổ PowerShell riêng, giữ cả hai tiến trình đang chạy.
+Các lệnh dưới đây bắt đầu tại thư mục gốc item_exchange_system.
+
+1. Khởi động backend:
+   cd backend
+   $env:JAVA_HOME = "C:\Program Files\Java\jdk-22"
+   .\mvnw.cmd spring-boot:run
+
+   Nếu JDK nằm ở đường dẫn khác, thay giá trị JAVA_HOME cho phù hợp.
+   Backend mặc định chạy tại http://localhost:8080.
+
+2. Khởi động frontend trong cửa sổ PowerShell thứ hai:
+   cd frontend
+   npm install
+   npm run dev
+
+   Mở địa chỉ Vite hiện trong terminal, thường là:
+   http://localhost:5173
+
+Nếu backend báo lỗi kết nối database, kiểm tra SQL Server, tên database và
+cấu hình trong application.properties. Frontend cần backend chạy tại cổng 8080.
+
+III. HƯỚNG DẪN SỬ DỤNG
+1. Mở ứng dụng, chọn Tạo tài khoản và đăng ký; sau đó đăng nhập.
+2. Vào Đăng món đồ, nhập thông tin sản phẩm, danh mục, mô tả và cách trao đổi.
+   Điền "Bạn muốn đổi lấy gì?" và/hoặc chọn danh mục muốn nhận để hệ thống
+   có dữ liệu xác định món phù hợp. Chọn EXCHANGE hoặc BOTH nếu muốn trao đổi.
+3. Vào Tìm món phù hợp, chọn món của bạn và xem các offer được gợi ý.
+4. Bấm Match món này để gửi yêu cầu. Tài khoản người đăng món nhận yêu cầu
+   và có thể bấm Match lại hoặc Từ chối.
+5. Khi Match thành công, vào Tin nhắn để trao đổi. Tin nhắn được cập nhật
+   trực tiếp khi kết nối WebSocket hoạt động.
+
+IV. KIỂM THỬ LUỒNG HAI NGƯỜI DÙNG
+- Dùng hai tài khoản khác nhau trong hai trình duyệt hoặc một cửa sổ ẩn danh
+  để tách phiên đăng nhập.
+- Tạo hai món có nhu cầu đổi qua lại. Ví dụ: A có bàn phím và muốn điện thoại;
+  B có điện thoại và muốn bàn phím.
+- A gửi Match cho món của B. B xác nhận; cả hai bên sẽ được đưa đến chat.
+- Thử gửi tin nhắn từ mỗi bên và tải lại trang để kiểm tra lịch sử.
+
+LƯU Ý
+Backend hiện tại có thể chưa có các API Match, conversation và WebSocket mà
+frontend cần dùng. Xem readme.txt để gửi yêu cầu API/service cho người làm
+backend. Nếu các API đó chưa được triển khai, các bước Match và Tin nhắn sẽ
+không hoạt động đầy đủ.

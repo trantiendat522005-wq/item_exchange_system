@@ -1,0 +1,458 @@
+# Báo cáo tổng hợp Frontend cho Gemini
+
+## 1. Tổng quan dự án
+
+- Tên package: `item-exchange-frontend`
+- Công nghệ: React 19, React DOM 19, Vite 6, `@stomp/stompjs`
+- Kiểu module: ES Module
+- Các trang HTML nằm trong `src/`
+- Logic React chính nằm trong `main/main.jsx`
+- Hàm dùng chung nằm trong `main/app.js`
+- CSS chính nằm trong `main/app.css`
+- Cấu hình build và proxy nằm trong `vite.config.js`
+
+## 2. Kết quả kiểm tra
+
+- Lệnh `npm run build` đã chạy thành công.
+- Vite build `57` modules thành công.
+- Không phát hiện lỗi cú pháp hoặc lỗi import tại thời điểm build.
+- Các lỗi chủ yếu nằm ở logic luồng Match, đồng bộ API backend, lưu ảnh, xác thực tài khoản và chat.
+
+## 3. Cấu trúc trang
+
+Các trang được cấu hình trong `vite.config.js`:
+
+- `index.html`: trang khám phá/catalog
+- `category.html`: trang danh mục
+- `product.html`: trang chi tiết sản phẩm
+- `account.html`: đăng nhập/đăng ký
+- `post-item.html`: đăng sản phẩm
+- `matches.html`: tìm sản phẩm phù hợp
+- `exchange-confirmation.html`: xác nhận trao đổi
+- `messages.html`: tin nhắn
+- `profile.html`: trang cá nhân
+
+Tất cả trang HTML đều nạp `main/main.jsx` và phân nhánh giao diện bằng `document.body.dataset.page` trong hàm `App`.
+
+## 4. Các lỗi và phần việc cần sửa
+
+### 4.1. Trang tìm món phù hợp sai luồng API
+
+**File:** `main/main.jsx`
+
+**Hàm liên quan:**
+
+- `MatchesPage`
+- `searchItems`
+- `confirmSelectedMatch`
+
+**Vấn đề:**
+
+- Hiện tại frontend gọi `POST /api/matching/search`.
+- Luồng backend mong đợi sử dụng:
+  - `GET /api/matching/suggestions?offeredItemId={id}`
+  - `POST /api/matching/requests`
+  - `GET /api/matching/requests`
+  - `POST /api/matching/requests/{matchId}/accept`
+  - `POST /api/matching/requests/{matchId}/reject`
+- Nút “Chọn món này” chỉ lưu lựa chọn vào `sessionStorage`.
+- Không gửi yêu cầu Match tới backend.
+- Trang xác nhận không accept hoặc reject Match.
+
+**Biến liên quan:**
+
+- `catalog`
+- `ownerId`
+- `matchedItems`
+- `selectedItemId`
+- `selectedMatchItemId`
+- `confirmationMessage`
+- `message`
+- `isError`
+- `isSearching`
+- `hasSearched`
+- `exchangeConfirmationStorageKey`
+
+**Hướng sửa:**
+
+1. Gọi `GET /api/matching/suggestions?offeredItemId=<id>`.
+2. Hiển thị danh sách gợi ý món phù hợp.
+3. Khi người dùng gửi yêu cầu, gọi:
+   `POST /api/matching/requests`
+   với body:
+   ```json
+   {
+     "offeredItemId": 1,
+     "targetItemId": 2
+   }
+   ```
+4. Lưu và xử lý `matchId`, `status`, `conversationId`.
+5. Thêm giao diện Accept/Reject cho các yêu cầu PENDING.
+
+### 4.2. Không nhận diện đúng các sản phẩm của tài khoản
+
+**File:** `main/main.jsx`
+
+**Hàm liên quan:**
+
+- `currentUsername`
+- `ownerIdStorageKey`
+- `MatchesPage`
+- `ProfilePage`
+
+**Vấn đề:**
+
+- Frontend xác định bài đăng bằng `item.userId === ownerId`.
+- `ownerId` chỉ được lưu tại thời điểm đăng sản phẩm mới.
+- Không gọi API chuẩn `GET /api/items/mine`.
+- Sau khi đăng trước đó, đăng nhập lại hoặc đổi trình duyệt có thể không còn `ownerId`.
+
+**Biến liên quan:**
+
+- `ownerId`
+- `profile`
+- `postedItems`
+- `ownItems`
+- Chìa khóa `doi-do-owner-id:<username>`
+
+**Hướng sửa:**
+
+- Gọi `GET /api/items/mine` để lấy sản phẩm của tài khoản hiện tại.
+- Dùng kết quả API làm nguồn dữ liệu chính cho `ownItems` và `postedItems`.
+- Không phụ thuộc vào `localStorage` để nhận diện bài đăng cũ.
+
+### 4.3. Trang xác nhận chưa tạo Match thật
+
+**File:** `main/main.jsx`
+
+**Hàm liên quan:**
+
+- `ExchangeConfirmationPage`
+- `ConfirmationProductCard`
+- `confirmSelectedMatch`
+
+**Vấn đề:**
+
+- Trang chỉ đọc `ownedItem` và `matchItem` từ `sessionStorage`.
+- Không gọi API tạo yêu cầu Match.
+- Không gọi API accept/reject.
+- Giao diện hiện đang thông báo yêu cầu chưa được gửi hoặc lưu trên máy chủ.
+
+**Biến liên quan:**
+
+- `selection`
+- `error`
+- `exchangeConfirmationStorageKey`
+
+**Hướng sửa:**
+
+- Tạo yêu cầu bằng `POST /api/matching/requests`.
+- Bổ sung nút Accept và Reject cho người nhận yêu cầu.
+- Accept thành công cần nhận `conversationId` và chuyển sang trang tin nhắn.
+
+### 4.4. Đăng sản phẩm phụ thuộc danh mục hiện có
+
+**File:** `main/main.jsx`
+
+**Hàm liên quan:**
+
+- `categoriesFromItems`
+- `PostPage`
+- `submit`
+
+**Vấn đề:**
+
+- Danh mục được suy ra từ danh sách sản phẩm hiện có.
+- Nếu không có sản phẩm, form đăng sản phẩm bị tắt.
+- Tên danh mục đang được giả lập thành `Danh mục <categoryId>`.
+- Không có API danh mục chuyên dụng.
+
+**Biến liên quan:**
+
+- `categories`
+- `categoryId`
+- `preferredCategoryId`
+- `postedItemId`
+- `imageFile`
+
+**Hướng sửa:**
+
+- Bổ sung API lấy danh mục thật.
+- Lấy `categoryName` từ backend thay vì tạo chuỗi giả.
+- Cho form đăng hoạt động ngay cả khi chưa có sản phẩm hiện có.
+
+### 4.5. Ảnh sản phẩm chưa lưu lên backend
+
+**File:** `main/main.jsx`
+
+**Hàm liên quan:**
+
+- `openProductImageDatabase`
+- `saveProductImage`
+- `loadProductImage`
+
+**Vấn đề:**
+
+- Ảnh chỉ lưu trong IndexedDB của trình duyệt.
+- Ảnh không đồng bộ sang máy khác hoặc tài khoản khác.
+- Trang sản phẩm chỉ đọc ảnh theo `itemId` trong IndexedDB của cùng trình duyệt.
+- Giao diện báo rằng ảnh mới xem trước và chưa lưu lên máy chủ.
+
+**Biến liên quan:**
+
+- `productImageDatabase`
+- `productImageStore`
+- `imageFile`
+- `imagePreview`
+- `imageUrl`
+- `imageError`
+
+**Hướng sửa:**
+
+- Bổ sung upload multipart hoặc API lưu URL ảnh.
+- Trả đường dẫn ảnh trong dữ liệu sản phẩm.
+- IndexedDB chỉ nên dùng làm cache tạm hoặc không cần nếu backend đã lưu ảnh.
+
+### 4.6. Quên mật khẩu là chức năng giả
+
+**File:** `main/main.jsx`
+
+**Hàm liên quan:**
+
+- `submitForgot`
+- `submitReset`
+- `submitAuth`
+
+**Vấn đề:**
+
+- `submitForgot` chỉ hiển thị thông báo backend chưa hỗ trợ.
+- `submitReset` chỉ hiển thị thông báo backend chưa hỗ trợ.
+- Không gọi API thật.
+
+**Hướng sửa:**
+
+- Khi backend triển khai, thay hai hàm bằng API quên và đặt lại mật khẩu.
+- Trước đó nên ẩn hoặc đánh dấu rõ hai chức năng chưa khả dụng.
+
+### 4.7. Dữ liệu đăng nhập/profile có thể không đúng hợp đồng backend
+
+**File:** `main/main.jsx`
+
+**Hàm liên quan:**
+
+- `submitAuth`
+- `useSession`
+- `Header`
+- `ProfilePage`
+
+**Vấn đề:**
+
+- Frontend bắt buộc `result.data` của đăng nhập là chuỗi token.
+- Sau đăng nhập, frontend tạo profile giả:
+  - `username: values.username`
+  - `fullName: values.username`
+- Không lưu profile thật nếu backend trả thêm dữ liệu profile.
+
+**Biến liên quan:**
+
+- `TOKEN_KEY`
+- `PROFILE_KEY`
+- `resetToken`
+- `mode`
+- `loggedIn`
+- `profile`
+
+**Hướng sửa:**
+
+- Xác nhận response đăng nhập và đăng ký với backend.
+- Nếu backend trả profile, lưu profile thật thay vì tạo giá trị giả.
+- Sử dụng quy ước wrapper response nhất quán.
+
+### 4.8. Chat REST và WebSocket cần kiểm tra hợp đồng backend
+
+**File:** `main/main.jsx`
+
+**Hàm liên quan:**
+
+- `MessagesPage`
+- `sendMessage`
+- `App`
+
+**Biến liên quan:**
+
+- `conversations`
+- `selectedId`
+- `messages`
+- `draft`
+- `error`
+- `clientRef`
+- `chatMessagesRef`
+
+**REST cần xác nhận:**
+
+- `GET /api/conversations`
+- `GET /api/conversations/{conversationId}/messages`
+- `POST /api/conversations/{conversationId}/messages`
+- Body REST:
+  ```json
+  {
+    "content": "Nội dung tin nhắn"
+  }
+  ```
+
+**WebSocket STOMP cần xác nhận:**
+
+- Endpoint kết nối: `/ws`
+- Header kết nối: `Authorization: Bearer <token>`
+- Subscribe nhận tin:
+  `/user/queue/conversations/{conversationId}`
+- Gửi tin:
+  `/app/chat/{conversationId}`
+- Subscribe nhận Match:
+  `/user/queue/matches`
+
+**Các lỗi tiềm tàng:**
+
+- Không bắt và kiểm tra an toàn `JSON.parse(frame.body)`.
+- Chưa có `onStompError`.
+- Chưa xử lý đầy đủ trạng thái reconnect và disconnect.
+- Khi gửi qua STOMP, tin nhắn có thể chưa được thêm local hoặc chưa nhận qua socket.
+
+### 4.9. Thông báo Match bằng WebSocket xử lý chưa đầy đủ
+
+**File:** `main/main.jsx`
+
+**Hàm liên quan:**
+
+- `App`
+- useEffect tạo STOMP client trong `App`
+
+**Vấn đề:**
+
+- Khi event có `conversationId`, frontend chuyển sang trang tin nhắn.
+- Khi event không có `conversationId`, chỉ phát `matchrequestchange`.
+- Hiện không có component nào rõ ràng xử lý `matchrequestchange`.
+
+**Hướng sửa:**
+
+- Khi nhận yêu cầu Match mới, gọi `GET /api/matching/requests`.
+- Khi nhận Match thành công, chuyển sang trang tin nhắn với `conversationId`.
+- Thêm state/provider hoặc refresh luồng Match tương ứng.
+
+## 5. Danh sách hàm chính
+
+### 5.1. Hàm trong `main/app.js`
+
+- `escapeHtml`
+- `formatMoney`
+- `conditionLabel`
+- `tradeLabel`
+- `categoryEmoji`
+- `itemEmoji`
+- `profileInitial`
+- `categoriesFromItems`
+- `clearSession`
+- `request`
+- `formValues`
+
+### 5.2. Hàm trong `main/main.jsx`
+
+- `openProductImageDatabase`
+- `saveProductImage`
+- `loadProductImage`
+- `currentUsername`
+- `readFavoriteIds`
+- `useSession`
+- `Header`
+- `Footer`
+- `FavoriteButton`
+- `ItemCard`
+- `ItemGrid`
+- `CatalogPage`
+- `CategoryLinks`
+- `ProductPage`
+- `ConfirmationProductCard`
+- `ExchangeConfirmationPage`
+- `AccountPage`
+- `LoginPrompt`
+- `PostPage`
+- `MatchesPage`
+- `MessagesPage`
+- `ProfilePage`
+- `App`
+
+## 6. Danh sách biến/chìa khóa chính
+
+- `API_BASE`
+- `WS_BASE`
+- `TOKEN_KEY = "doi-do-token"`
+- `PROFILE_KEY = "doi-do-profile"`
+- `ownerIdStorageKey`
+- `favoritesStorageKey`
+- `exchangeConfirmationStorageKey`
+- `productImageDatabase`
+- `productImageStore`
+- `loggedIn`
+- `profile`
+- `items`
+- `categories`
+- `catalog`
+- `ownerId`
+- `matchedItems`
+- `selectedItemId`
+- `selectedMatchItemId`
+- `conversations`
+- `selectedId`
+- `messages`
+- `draft`
+- `selection`
+- `postedItemId`
+- `favoriteIds`
+- `imageFile`
+- `imagePreview`
+- `imageUrl`
+
+## 7. API cần frontend sử dụng
+
+```text
+GET  /api/items
+GET  /api/items/mine
+POST /api/items
+
+GET  /api/matching/suggestions?offeredItemId={id}
+POST /api/matching/requests
+GET  /api/matching/requests
+POST /api/matching/requests/{matchId}/accept
+POST /api/matching/requests/{matchId}/reject
+
+GET  /api/conversations
+GET  /api/conversations/{conversationId}/messages
+POST /api/conversations/{conversationId}/messages
+```
+
+## 8. Thứ tự khuyến nghị cho Gemini sửa
+
+1. Xác nhận và bổ sung API Match theo `readme.txt`.
+2. Đổi `MatchesPage` sang `suggestions` và `matching requests`.
+3. Bổ sung danh sách yêu cầu PENDING và giao diện Accept/Reject.
+4. Đổi phần nhận diện sản phẩm của tài khoản sang `GET /api/items/mine`.
+5. Sửa trang xác nhận để gọi API tạo, accept hoặc reject Match.
+6. Thêm API lưu và trả ảnh sản phẩm.
+7. Sửa luồng chat REST và STOMP.
+8. Kiểm tra và thống nhất dữ liệu đăng nhập/profile.
+9. Bổ sung hoặc ẩn chức năng quên mật khẩu khi backend chưa hỗ trợ.
+10. Kiểm thử luồng hai tài khoản bằng hai trình duyệt hoặc hai cửa sổ riêng.
+
+## 9. Luồng nghiệp vụ cần được bảo đảm
+
+1. Tài khoản A đăng ký và đăng nhập.
+2. Tài khoản A đăng một món với danh mục và mong muốn nhận lại.
+3. Tài khoản B đăng một món có nhu cầu đổi qua lại.
+4. A tìm gợi ý bằng `offeredItemId`.
+5. A gửi yêu cầu Match cho món của B.
+6. B nhận yêu cầu PENDING.
+7. B accept.
+8. Backend tạo hoặc trả `conversationId`.
+9. Cả hai tài khoản được đưa tới conversation.
+10. Cả hai bên gửi và nhận tin nhắn qua REST hoặc STOMP.
+11. Lịch sử tin nhắn vẫn còn sau khi tải lại trang.

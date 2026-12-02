@@ -1,0 +1,13 @@
+**/.env
+**/.env.*
+!**/.env.example
+**/application-local.properties
+**/uploads/
+**/target/
+**/node_modules/
+**/dist/
+**/coverage/
+**/.vscode/
+**/.idea/
+**/.vs/
+*.log

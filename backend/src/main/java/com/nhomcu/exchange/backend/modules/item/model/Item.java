@@ -1,0 +1,135 @@
+package com.nhomcu.exchange.backend.modules.item.model;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+@Entity
+@Table(name = "items")
+public class Item {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "item_id")
+    private Long itemId;
+
+    @Column(name = "user_id", nullable = false)
+    private Long userId;
+
+    @Column(name = "category_id", nullable = false)
+    private Integer categoryId;
+
+    @Column(nullable = false, length = 200)
+    private String title;
+
+    @Column(nullable = false, unique = true, length = 220)
+    private String slug;
+
+    @Column(nullable = false, columnDefinition = "NVARCHAR(MAX)")
+    private String description;
+
+    @Column(length = 100)
+    private String brand;
+
+    @Column(name = "condition_status", nullable = false, length = 20)
+    private String conditionStatus = "USED_GOOD";
+
+    @Column(name = "estimated_value", nullable = false)
+    private BigDecimal estimatedValue = BigDecimal.ZERO;
+
+    @Column(name = "exchange_preference", columnDefinition = "NVARCHAR(MAX)")
+    private String exchangePreference;
+
+    @Column(name = "preferred_category_id")
+    private Integer preferredCategoryId;
+
+    @Column(name = "trade_method", length = 20)
+    private String tradeMethod = "BOTH";
+
+    @Column(length = 255)
+    private String address;
+
+    @Column(length = 100)
+    private String district;
+
+    @Column(nullable = false, length = 100)
+    private String city;
+
+    @Column(name = "view_count")
+    private Integer viewCount = 0;
+
+    @Column(length = 25, nullable = false)
+    private String status = "AVAILABLE";
+
+    @Column(name = "created_at", updatable = false)
+    private LocalDateTime createdAt = LocalDateTime.now();
+
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt = LocalDateTime.now();
+
+    public Item() {}
+
+    // Getters and Setters thủ công đầy đủ
+    public Long getItemId() { return itemId; }
+    public void setItemId(Long itemId) { this.itemId = itemId; }
+
+    public Long getUserId() { return userId; }
+    public void setUserId(Long userId) { this.userId = userId; }
+
+    public Integer getCategoryId() { return categoryId; }
+    public void setCategoryId(Integer categoryId) { this.categoryId = categoryId; }
+
+    public String getTitle() { return title; }
+    public void setTitle(String title) { this.title = title; }
+
+    public String getSlug() { return slug; }
+    public void setSlug(String slug) { this.slug = slug; }
+
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
+
+    public String getBrand() { return brand; }
+    public void setBrand(String brand) { this.brand = brand; }
+
+    public String getConditionStatus() { return conditionStatus; }
+    public void setConditionStatus(String conditionStatus) { this.conditionStatus = conditionStatus; }
+
+    public BigDecimal getEstimatedValue() { return estimatedValue; }
+    public void setEstimatedValue(BigDecimal estimatedValue) { this.estimatedValue = estimatedValue; }
+
+    public String getExchangePreference() { return exchangePreference; }
+    public void setExchangePreference(String exchangePreference) { this.exchangePreference = exchangePreference; }
+
+    public Integer getPreferredCategoryId() { return preferredCategoryId; }
+    public void setPreferredCategoryId(Integer preferredCategoryId) { this.preferredCategoryId = preferredCategoryId; }
+
+    public String getTradeMethod() { return tradeMethod; }
+    public void setTradeMethod(String tradeMethod) { this.tradeMethod = tradeMethod; }
+
+    public String getAddress() { return address; }
+    public void setAddress(String address) { this.address = address; }
+
+    public String getDistrict() { return district; }
+    public void setDistrict(String district) { this.district = district; }
+
+    public String getCity() { return city; }
+    public void setCity(String city) { this.city = city; }
+
+    public Integer getViewCount() { return viewCount; }
+    public void setViewCount(Integer viewCount) { this.viewCount = viewCount; }
+
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+
+    public LocalDateTime getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
+}

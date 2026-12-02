@@ -1,0 +1,4059 @@
+import React, { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { Client } from "@stomp/stompjs";
+import {
+  categoriesFromItems,
+  categoryEmoji,
+  assetUrl,
+  clearSession,
+  conditionLabel,
+  formValues,
+  formatMoney,
+  isOwnChatMessage,
+  itemEmoji,
+  notificationMessageFromEvent,
+  pageUrl,
+  PROFILE_KEY,
+  profileAvatarUrl,
+  profileDisplayName,
+  profileInitial,
+  request,
+  SITE_NAME,
+  storeProfile,
+  TOKEN_KEY,
+  tradeLabel,
+  WS_BASE,
+} from "./app.js";
+import {
+  districtsForCity,
+  fetchCityLocations,
+  normalizeLocationName,
+} from "./locations.js";
+import "./app.css";
+
+const ownerIdStorageKey = (username) =>
+  `doi-do-owner-id:${encodeURIComponent(username)}`;
+const favoritesStorageKey = (username) =>
+  `doi-do-favorites:${encodeURIComponent(username)}`;
+const exchangeConfirmationStorageKey = "doi-do-exchange-confirmation";
+const productImageDatabase = "item-exchange-local-media";
+const productImageStore = "product-images";
+
+function openProductImageDatabase() {
+  return new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) {
+      reject(new Error("Trình duyệt không hỗ trợ lưu ảnh sản phẩm."));
+      return;
+    }
+    const request = indexedDB.open(productImageDatabase, 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(productImageStore)) {
+        request.result.createObjectStore(productImageStore);
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () =>
+      reject(request.error || new Error("Không mở được kho ảnh sản phẩm."));
+  });
+}
+
+function saveProductImage(itemId, imageFile) {
+  return openProductImageDatabase().then(
+    (database) =>
+      new Promise((resolve, reject) => {
+        const transaction = database.transaction(
+          productImageStore,
+          "readwrite",
+        );
+        transaction
+          .objectStore(productImageStore)
+          .put(imageFile, String(itemId));
+        transaction.oncomplete = () => {
+          database.close();
+          resolve();
+        };
+        transaction.onerror = () => {
+          database.close();
+          reject(
+            transaction.error || new Error("Không lưu được ảnh sản phẩm."),
+          );
+        };
+        transaction.onabort = () => {
+          database.close();
+          reject(transaction.error || new Error("Lưu ảnh sản phẩm đã bị hủy."));
+        };
+      }),
+  );
+}
+
+function loadProductImage(itemId) {
+  return openProductImageDatabase().then(
+    (database) =>
+      new Promise((resolve, reject) => {
+        const transaction = database.transaction(productImageStore, "readonly");
+        const request = transaction
+          .objectStore(productImageStore)
+          .get(String(itemId));
+        let image = null;
+        request.onsuccess = () => {
+          image = request.result || null;
+        };
+        transaction.oncomplete = () => {
+          database.close();
+          resolve(image);
+        };
+        transaction.onerror = () => {
+          database.close();
+          reject(
+            transaction.error || new Error("Không đọc được ảnh sản phẩm."),
+          );
+        };
+        transaction.onabort = () => {
+          database.close();
+          reject(transaction.error || new Error("Đọc ảnh sản phẩm đã bị hủy."));
+        };
+      }),
+  );
+}
+
+function currentUsername() {
+  try {
+    return (
+      JSON.parse(localStorage.getItem(PROFILE_KEY) || "null")?.username || ""
+    );
+  } catch {
+    return "";
+  }
+}
+
+function readFavoriteIds(username) {
+  if (!username) return [];
+  try {
+    const savedIds = JSON.parse(
+      localStorage.getItem(favoritesStorageKey(username)) || "[]",
+    );
+    return Array.isArray(savedIds) ? savedIds.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
+function Notice({ message, error = false }) {
+  return (
+    <p className={`notice${error ? " error" : ""}`} role="status">
+      {message}
+    </p>
+  );
+}
+
+function ToastNotice({ message, error = false }) {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!message) {
+      setVisible(false);
+      return undefined;
+    }
+    setVisible(true);
+    if (error) return undefined;
+    const timer = window.setTimeout(() => setVisible(false), 3500);
+    return () => window.clearTimeout(timer);
+  }, [message, error]);
+  if (!message || !visible) return null;
+  return (
+    <div
+      className={`toast${error ? " error" : ""}`}
+      role={error ? "alert" : "status"}
+    >
+      <span>{message}</span>
+      <button
+        type="button"
+        aria-label="Đóng thông báo"
+        onClick={() => setVisible(false)}
+      >
+        ×
+      </button>
+    </div>
+  );
+}
+
+function BrandMark() {
+  return (
+    <span className="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 32 32" focusable="false">
+        <path
+          d="M7.5 12.5a9.5 9.5 0 0 1 16-5.8l2.2 2.1M25.5 19.5a9.5 9.5 0 0 1-16 5.8l-2.2-2.1"
+          fill="none"
+          stroke="currentColor"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth="2.2"
+        />
+        <path
+          d="m22.5 5.7 3.4 3.1-4.6.4M9.5 26.3l-3.4-3.1 4.6-.4"
+          fill="none"
+          stroke="currentColor"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth="2.2"
+        />
+        <path
+          d="m11.2 13.2 4.8-2.5 4.8 2.5v5.6L16 21.3l-4.8-2.5zM11.2 13.2 16 16l4.8-2.8M16 16v5.3"
+          fill="none"
+          stroke="currentColor"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth="1.6"
+        />
+      </svg>
+    </span>
+  );
+}
+
+function useSession() {
+  const [loggedIn, setLoggedIn] = useState(
+    Boolean(localStorage.getItem(TOKEN_KEY)),
+  );
+  const [profile, setProfile] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(PROFILE_KEY) || "null");
+    } catch {
+      localStorage.removeItem(PROFILE_KEY);
+      return null;
+    }
+  });
+  useEffect(() => {
+    const refresh = () => {
+      setLoggedIn(Boolean(localStorage.getItem(TOKEN_KEY)));
+      try {
+        setProfile(JSON.parse(localStorage.getItem(PROFILE_KEY) || "null"));
+      } catch {
+        localStorage.removeItem(PROFILE_KEY);
+        setProfile(null);
+      }
+    };
+    window.addEventListener("authchange", refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener("authchange", refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, []);
+  return { loggedIn, profile };
+}
+
+function openDealConversation(deal) {
+  if (!deal?.conversationId) return;
+  const partnerIsRequester = !deal.initiatedByMe;
+  const params = new URLSearchParams({
+    conversationId: String(deal.conversationId),
+    dealId: String(deal.dealId),
+    partnerId: String(partnerIsRequester ? deal.requesterId : deal.receiverId),
+    partnerUsername: partnerIsRequester
+      ? deal.requesterUsername || ""
+      : deal.receiverUsername || "",
+    partnerName: partnerIsRequester
+      ? deal.requesterName || deal.requesterUsername || "Người trao đổi"
+      : deal.receiverName || deal.receiverUsername || "Người trao đổi",
+    offeredItemId: String(deal.offeredItemId || ""),
+    targetItemId: String(deal.targetItemId || ""),
+    myOfferTitle: deal.offeredItemTitle || "",
+    targetItemTitle: deal.targetItemTitle || "",
+  });
+  window.location.assign(`${pageUrl("messages")}?${params.toString()}`);
+}
+
+function Header() {
+  const { loggedIn, profile } = useSession();
+  const page = document.body.dataset.page;
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [profileLoadError, setProfileLoadError] = useState("");
+  const [notificationMenuOpen, setNotificationMenuOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [deals, setDeals] = useState([]);
+  const [notificationError, setNotificationError] = useState("");
+  const [notificationToast, setNotificationToast] = useState(null);
+  const [busyDealAction, setBusyDealAction] = useState("");
+  const profileMenuRef = React.useRef(null);
+  const notificationMenuRef = React.useRef(null);
+  const accountUrl =
+    page === "post"
+      ? pageUrl("account", "?next=post-item.html")
+      : page === "matches"
+        ? pageUrl("account", "?next=matches.html")
+        : page === "profile"
+          ? pageUrl("account", "?next=profile.html")
+          : pageUrl("account");
+  const isAdmin = profile?.roleName === "ROLE_ADMIN";
+  const incomingPendingDeals = deals.filter(
+    (deal) => deal.status === "PENDING" && !deal.initiatedByMe,
+  );
+  const pendingDealIds = new Set(
+    incomingPendingDeals.map((deal) => String(deal.dealId)),
+  );
+  const visibleNotifications = notifications.filter(
+    (notification) =>
+      notification.type !== "DEAL_REQUEST" ||
+      !pendingDealIds.has(String(notification.referenceId)),
+  );
+  const unreadNotificationCount = notifications.filter(
+    (notification) => !notification.isRead,
+  ).length;
+
+  async function refreshNotifications(active = true) {
+    try {
+      const [notificationResult, dealResult] = await Promise.all([
+        request("/api/notifications"),
+        request("/api/deals"),
+      ]);
+      if (active) {
+        setNotifications(
+          Array.isArray(notificationResult?.data)
+            ? notificationResult.data
+            : [],
+        );
+        setDeals(Array.isArray(dealResult?.data) ? dealResult.data : []);
+        setNotificationError("");
+      }
+    } catch (error) {
+      if (active) setNotificationError(error.message);
+    }
+  }
+
+  useEffect(() => {
+    if (!loggedIn || profile?.roleName) return undefined;
+    let active = true;
+    request("/api/users/me")
+      .then((result) => {
+        if (!active || !result?.data) return;
+        storeProfile(result.data);
+        setProfileLoadError("");
+      })
+      .catch((error) => {
+        if (active) setProfileLoadError(error.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [loggedIn, profile?.roleName]);
+  useEffect(() => {
+    if (!loggedIn) {
+      setNotifications([]);
+      setDeals([]);
+      setNotificationMenuOpen(false);
+      return undefined;
+    }
+    let active = true;
+    const refresh = () => refreshNotifications(active);
+    const handleNotification = (event) => {
+      setNotificationToast({
+        message: notificationMessageFromEvent(event.detail),
+        id: Date.now(),
+      });
+      refresh();
+    };
+    window.addEventListener("notificationreceived", handleNotification);
+    window.addEventListener("matchrequestchange", refresh);
+    refresh();
+    return () => {
+      active = false;
+      window.removeEventListener("notificationreceived", handleNotification);
+      window.removeEventListener("matchrequestchange", refresh);
+    };
+  }, [loggedIn]);
+  useEffect(() => {
+    if (!profileMenuOpen) return undefined;
+    const closeOnOutsideClick = (event) => {
+      if (!profileMenuRef.current?.contains(event.target))
+        setProfileMenuOpen(false);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setProfileMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [profileMenuOpen]);
+  useEffect(() => {
+    if (!notificationMenuOpen) return undefined;
+    const closeOnOutsideClick = (event) => {
+      if (!notificationMenuRef.current?.contains(event.target))
+        setNotificationMenuOpen(false);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setNotificationMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [notificationMenuOpen]);
+
+  async function openNotification(notification) {
+    if (!notification.isRead) {
+      try {
+        await request(`/api/notifications/${notification.notificationId}/read`, {
+          method: "POST",
+        });
+        setNotifications((current) =>
+          current.map((item) =>
+            item.notificationId === notification.notificationId
+              ? { ...item, isRead: true }
+              : item,
+          ),
+        );
+        setNotificationError("");
+      } catch (error) {
+        setNotificationError(error.message);
+        return;
+      }
+    }
+    if (notification.type === "NEW_MESSAGE" && notification.referenceId != null) {
+      setNotificationMenuOpen(false);
+      const params = new URLSearchParams({
+        conversationId: String(notification.referenceId),
+      });
+      window.location.assign(`${pageUrl("messages")}?${params.toString()}`);
+    }
+  }
+
+  async function respondToHeaderDeal(deal, action) {
+    const actionKey = `${deal.dealId}-${action}`;
+    setBusyDealAction(actionKey);
+    setNotificationError("");
+    try {
+      const result = await request(`/api/deals/${deal.dealId}/${action}`, {
+        method: "POST",
+      });
+      const updatedDeal = result?.data || result;
+      const relatedNotifications = notifications.filter(
+        (notification) =>
+          notification.type === "DEAL_REQUEST" &&
+          String(notification.referenceId) === String(deal.dealId) &&
+          !notification.isRead,
+      );
+      let markReadError = "";
+      for (const notification of relatedNotifications) {
+        try {
+          await request(
+            `/api/notifications/${notification.notificationId}/read`,
+            { method: "POST" },
+          );
+        } catch (error) {
+          markReadError = error.message;
+        }
+      }
+      await refreshNotifications();
+      if (markReadError) {
+        setNotificationError(
+          `Đã cập nhật yêu cầu nhưng chưa đánh dấu được thông báo đã đọc: ${markReadError}`,
+        );
+      }
+      if (action === "accept") {
+        const acceptedDeal = {
+          ...deal,
+          ...updatedDeal,
+          initiatedByMe: false,
+        };
+        if (!acceptedDeal.conversationId) {
+          setNotificationError(
+            "Yêu cầu đã được chấp nhận nhưng máy chủ chưa trả về cuộc trò chuyện.",
+          );
+          return;
+        }
+        openDealConversation(acceptedDeal);
+      }
+    } catch (error) {
+      setNotificationError(error.message);
+      await refreshNotifications();
+    } finally {
+      setBusyDealAction("");
+    }
+  }
+
+  function logout() {
+    clearSession();
+    window.location.href = pageUrl("index");
+  }
+  return (
+    <header className="site-header">
+      <div className="shell topbar">
+        <a className="brand" href={pageUrl("index")} aria-label={SITE_NAME}>
+          <BrandMark />
+          <span>{SITE_NAME}</span>
+        </a>
+        <nav aria-label="Điều hướng chính">
+          <a
+            className={`nav-btn ${["catalog", "category", "product"].includes(page) ? "active" : ""}`}
+            href={pageUrl("index")}
+          >
+            Khám phá
+          </a>
+          <a
+            className={`nav-btn ${page === "matches" ? "active" : ""}`}
+            href={pageUrl("matches")}
+          >
+            Tìm món phù hợp
+          </a>
+          {loggedIn && (
+            <a
+              className={`nav-btn ${page === "messages" ? "active" : ""}`}
+              href={pageUrl("messages")}
+            >
+              Tin nhắn
+            </a>
+          )}
+        </nav>
+        <div className="user-actions">
+          {loggedIn ? (
+            <>
+              <div className="notification-menu" ref={notificationMenuRef}>
+                <button
+                  className="notification-trigger"
+                  type="button"
+                  aria-label={`Thông báo${unreadNotificationCount ? `, ${unreadNotificationCount} chưa đọc` : ""}`}
+                  aria-haspopup="dialog"
+                  aria-expanded={notificationMenuOpen}
+                  aria-controls="notification-dropdown"
+                  onClick={() => {
+                    const opening = !notificationMenuOpen;
+                    setNotificationMenuOpen(opening);
+                    if (opening) refreshNotifications();
+                  }}
+                >
+                  <span aria-hidden="true">🔔</span>
+                  {unreadNotificationCount > 0 && (
+                    <span className="notification-badge">
+                      {unreadNotificationCount > 99
+                        ? "99+"
+                        : unreadNotificationCount}
+                    </span>
+                  )}
+                </button>
+                {notificationMenuOpen && (
+                  <section
+                    className="notification-dropdown"
+                    id="notification-dropdown"
+                    role="dialog"
+                    aria-label="Thông báo"
+                  >
+                    <div className="notification-dropdown-heading">
+                      <strong>Thông báo</strong>
+                      <button
+                        type="button"
+                        aria-label="Đóng thông báo"
+                        onClick={() => setNotificationMenuOpen(false)}
+                      >
+                        ×
+                      </button>
+                    </div>
+                    {notificationError && (
+                      <p className="notification-error" role="alert">
+                        {notificationError}
+                      </p>
+                    )}
+                    {incomingPendingDeals.length > 0 && (
+                      <div className="notification-deal-list">
+                        {incomingPendingDeals.map((deal) => (
+                          <article
+                            className="notification-deal"
+                            key={deal.dealId}
+                          >
+                            <strong>
+                              {deal.requesterName ||
+                                deal.requesterUsername ||
+                                "Người dùng"}{" "}
+                              muốn trao đổi
+                            </strong>
+                            <span>
+                              {deal.offeredItemTitle || "Món đồ đề xuất"}{" "}
+                              <span aria-hidden="true">↔</span>{" "}
+                              {deal.targetItemTitle || "Món đồ của bạn"}
+                            </span>
+                            <div className="notification-deal-actions">
+                              <button
+                                type="button"
+                                disabled={Boolean(busyDealAction)}
+                                onClick={() =>
+                                  respondToHeaderDeal(deal, "accept")
+                                }
+                              >
+                                {busyDealAction === `${deal.dealId}-accept`
+                                  ? "Đang xử lý..."
+                                  : "Chấp nhận"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={Boolean(busyDealAction)}
+                                onClick={() =>
+                                  respondToHeaderDeal(deal, "reject")
+                                }
+                              >
+                                {busyDealAction === `${deal.dealId}-reject`
+                                  ? "Đang xử lý..."
+                                  : "Từ chối"}
+                              </button>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    )}
+                    {visibleNotifications.length ? (
+                      <div className="notification-list">
+                        {visibleNotifications.map((notification) => (
+                          <button
+                            className={`notification-item${notification.isRead ? "" : " unread"}`}
+                            type="button"
+                            key={notification.notificationId}
+                            onClick={() => openNotification(notification)}
+                          >
+                            <strong>{notification.title}</strong>
+                            <span>{notification.content}</span>
+                            <time>
+                              {notification.createdAt
+                                ? new Date(notification.createdAt).toLocaleString(
+                                    "vi-VN",
+                                  )
+                                : ""}
+                            </time>
+                          </button>
+                        ))}
+                      </div>
+                    ) : incomingPendingDeals.length === 0 &&
+                      !notificationError ? (
+                      <p className="notification-empty">
+                        Chưa có thông báo nào.
+                      </p>
+                    ) : null}
+                  </section>
+                )}
+              </div>
+              <div className="profile-menu" ref={profileMenuRef}>
+                <button
+                  className={`profile-link profile-menu-trigger${page === "profile" ? " active" : ""}`}
+                  type="button"
+                  aria-haspopup="menu"
+                  aria-expanded={profileMenuOpen}
+                  aria-controls="profile-dropdown"
+                  onClick={() => setProfileMenuOpen((open) => !open)}
+                >
+                  <span className="header-avatar">
+                    {profileAvatarUrl(profile) ? (
+                      <img src={assetUrl(profileAvatarUrl(profile))} alt="" />
+                    ) : (
+                      profileInitial(profile)
+                    )}
+                  </span>
+                  <span>{profileDisplayName(profile)}</span>
+                  <span className="profile-menu-chevron" aria-hidden="true">
+                    ⌄
+                  </span>
+                </button>
+                {profileMenuOpen && (
+                  <div
+                    className="profile-dropdown"
+                    id="profile-dropdown"
+                    role="menu"
+                    aria-label="Tùy chọn tài khoản"
+                  >
+                    <div className="profile-dropdown-heading">
+                      <strong>{profileDisplayName(profile)}</strong>
+                      <span>@{profile?.username}</span>
+                    </div>
+                    {profileLoadError && (
+                      <p className="profile-dropdown-error" role="alert">
+                        {profileLoadError}
+                      </p>
+                    )}
+                    <a
+                      href={`${pageUrl("profile")}#settings`}
+                      role="menuitem"
+                      onClick={() => setProfileMenuOpen(false)}
+                    >
+                      ⚙ Cài đặt & tùy chỉnh
+                    </a>
+                    {isAdmin && (
+                      <a
+                        href={pageUrl("admin")}
+                        role="menuitem"
+                        onClick={() => setProfileMenuOpen(false)}
+                      >
+                        ◈ Dashboard quản trị
+                      </a>
+                    )}
+                    <button
+                      className="profile-dropdown-logout"
+                      type="button"
+                      role="menuitem"
+                      onClick={logout}
+                    >
+                      ↪ Đăng xuất
+                    </button>
+                  </div>
+                )}
+              </div>
+              <a className="primary-btn" href={pageUrl("post-item")}>
+                + Đăng bài
+              </a>
+            </>
+          ) : (
+            <>
+              <a className="ghost-btn" href={accountUrl}>
+                Đăng nhập
+              </a>
+              <a className="primary-btn" href={accountUrl}>
+                Tạo tài khoản
+              </a>
+            </>
+          )}
+        </div>
+      </div>
+    <ToastNotice
+      key={notificationToast?.id || "no-notification"}
+      message={notificationToast?.message || ""}
+    />
+    </header>
+  );
+}
+
+function Footer() {
+  return (
+    <footer className="site-footer">
+      <div className="shell footer-main">
+        <div className="footer-about">
+          <a className="brand footer-brand" href={pageUrl("index")}>
+            <BrandMark />
+            <span>{SITE_NAME}</span>
+          </a>
+          <p>
+            Đăng món đồ bạn không còn dùng, tìm món phù hợp và trao đổi với cộng
+            đồng.
+          </p>
+        </div>
+        <div className="footer-links">
+          <strong>Khám phá</strong>
+          <a href={pageUrl("index")}>Danh sách sản phẩm</a>
+          <a href={pageUrl("matches")}>Tìm món phù hợp</a>
+        </div>
+        <div className="footer-links">
+          <strong>Tài khoản</strong>
+          <a href={pageUrl("post-item")}>Đăng món đồ</a>
+          <a href={pageUrl("profile")}>Trang cá nhân</a>
+        </div>
+      </div>
+      <div className="shell footer-bottom">
+        <span>
+          © {new Date().getFullYear()} {SITE_NAME}
+        </span>
+        <span>Trao món tốt, gặp người hợp.</span>
+      </div>
+    </footer>
+  );
+}
+
+function FavoriteButton({ itemId }) {
+  const [username, setUsername] = useState(currentUsername);
+  const [favoriteIds, setFavoriteIds] = useState(() =>
+    readFavoriteIds(username),
+  );
+  const isFavorite = favoriteIds.includes(String(itemId));
+
+  useEffect(() => {
+    const syncFavorites = () => {
+      const currentUser = currentUsername();
+      setUsername(currentUser);
+      setFavoriteIds(readFavoriteIds(currentUser));
+    };
+    window.addEventListener("authchange", syncFavorites);
+    window.addEventListener("favoriteschange", syncFavorites);
+    window.addEventListener("storage", syncFavorites);
+    return () => {
+      window.removeEventListener("authchange", syncFavorites);
+      window.removeEventListener("favoriteschange", syncFavorites);
+      window.removeEventListener("storage", syncFavorites);
+    };
+  }, []);
+
+  function toggleFavorite() {
+    if (!username) return;
+    const currentIds = readFavoriteIds(username);
+    const nextIds = isFavorite
+      ? currentIds.filter((id) => id !== String(itemId))
+      : [...new Set([...currentIds, String(itemId)])];
+    localStorage.setItem(
+      favoritesStorageKey(username),
+      JSON.stringify(nextIds),
+    );
+    setFavoriteIds(nextIds);
+    window.dispatchEvent(new Event("favoriteschange"));
+  }
+
+  return (
+    <button
+      className={`favorite-btn${isFavorite ? " active" : ""}`}
+      type="button"
+      disabled={!username}
+      aria-pressed={isFavorite}
+      aria-label={isFavorite ? "Bỏ khỏi món đã lưu" : "Lưu vào món yêu thích"}
+      title={username ? "" : "Đăng nhập để lưu món đồ"}
+      onClick={toggleFavorite}
+    >
+      {isFavorite ? "♥ Đã lưu" : "♡ Yêu thích"}
+    </button>
+  );
+}
+
+function CardImage({ item }) {
+  const [imageUrl, setImageUrl] = useState("");
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl = "";
+    setImageUrl("");
+    setImgFailed(false);
+
+    const directUrl =
+      item?.imageUrl || item?.image_url || item?.thumbnailUrl || "";
+    if (directUrl) {
+      setImageUrl(directUrl);
+      return () => {
+        active = false;
+      };
+    }
+
+    if (!item?.itemId) {
+      return () => {
+        active = false;
+      };
+    }
+
+    loadProductImage(item.itemId)
+      .then((blob) => {
+        if (!active || !blob) return;
+        objectUrl = URL.createObjectURL(blob);
+        setImageUrl(objectUrl);
+      })
+      .catch(() => {
+        // Bỏ qua lỗi đọc ảnh local để fallback về emoji
+      });
+
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [item?.itemId, item?.imageUrl, item?.image_url, item?.thumbnailUrl]);
+
+  if (imageUrl && !imgFailed) {
+    return (
+      <img
+        src={imageUrl}
+        alt={item?.title || "Hình ảnh sản phẩm"}
+        loading="lazy"
+        onError={() => setImgFailed(true)}
+      />
+    );
+  }
+
+  return <span>{itemEmoji(item)}</span>;
+}
+
+function ItemCard({ item, categories = [], status, action }) {
+  const category = categories.find(
+    (entry) => Number(entry.categoryId) === Number(item.categoryId),
+  );
+  const location =
+    [item.district, item.city].filter(Boolean).join(", ") ||
+    "Chưa cập nhật khu vực";
+  return (
+    <article className="item-card">
+      <div className="item-visual">
+        <CardImage item={item} />
+        <span className="condition">
+          {category?.categoryName || `Danh mục ${item.categoryId ?? ""}`}
+        </span>
+      </div>
+      <div className="item-body">
+        <h3 className="item-title">{item.title}</h3>
+        <p className="item-desc">{item.description}</p>
+        <div className="item-meta">
+          <span className="item-location" title={location}>
+            📍 Địa điểm: {location}
+          </span>
+          <span className="item-value">{formatMoney(item.estimatedValue)}</span>
+        </div>
+        {status && status !== "AVAILABLE" ? (
+          <span className="item-open">Trạng thái: {status}</span>
+        ) : (
+          <a
+            className="item-open"
+            href={`${pageUrl("product")}?id=${encodeURIComponent(item.itemId)}`}
+          >
+            <span>Xem chi tiết</span>
+            <span aria-hidden="true">→</span>
+          </a>
+        )}
+        <FavoriteButton itemId={item.itemId} />
+        {action}
+      </div>
+    </article>
+  );
+}
+
+function ItemGrid({ items, categories = [] }) {
+  if (!items.length)
+    return (
+      <div className="empty">
+        Chưa tìm thấy sản phẩm. Bạn thử đổi điều kiện tìm kiếm nhé.
+      </div>
+    );
+  return (
+    <div className="items-grid">
+      {items.map((item) => (
+        <ItemCard
+          key={item.itemId}
+          item={item}
+          categories={categories}
+          status={item.status}
+        />
+      ))}
+    </div>
+  );
+}
+
+function CategorySkeleton() {
+  return (
+    <div
+      className="category-row skeleton-categories"
+      role="status"
+      aria-label="Đang tải danh mục"
+    >
+      {Array.from({ length: 5 }, (_, index) => (
+        <span className="skeleton-category" key={index} aria-hidden="true" />
+      ))}
+    </div>
+  );
+}
+
+function ItemGridSkeleton() {
+  return (
+    <div
+      className="items-grid skeleton-grid"
+      role="status"
+      aria-label="Đang tải sản phẩm"
+    >
+      {Array.from({ length: 6 }, (_, index) => (
+        <article
+          className="item-card skeleton-card"
+          key={index}
+          aria-hidden="true"
+        >
+          <div className="skeleton-visual skeleton-shimmer" />
+          <div className="item-body">
+            <div className="skeleton-line skeleton-title skeleton-shimmer" />
+            <div className="skeleton-line skeleton-description skeleton-shimmer" />
+            <div className="skeleton-line skeleton-description short skeleton-shimmer" />
+            <div className="skeleton-line skeleton-meta skeleton-shimmer" />
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+function ProductSkeleton() {
+  return (
+    <article
+      className="product-detail form-card product-skeleton"
+      role="status"
+      aria-label="Đang tải thông tin sản phẩm"
+    >
+      <div
+        className="skeleton-product-image skeleton-shimmer"
+        aria-hidden="true"
+      />
+      <div className="product-skeleton-copy" aria-hidden="true">
+        <div className="skeleton-line skeleton-meta skeleton-shimmer" />
+        <div className="skeleton-line skeleton-title skeleton-shimmer" />
+        <div className="skeleton-line skeleton-price skeleton-shimmer" />
+        <div className="skeleton-line skeleton-description skeleton-shimmer" />
+        <div className="skeleton-line skeleton-description skeleton-shimmer" />
+        <div className="skeleton-line skeleton-meta skeleton-shimmer" />
+      </div>
+    </article>
+  );
+}
+
+function CatalogPage({ categoryPage = false }) {
+  const [items, setItems] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [query, setQuery] = useState("");
+  const [message, setMessage] = useState("");
+  const [isError, setIsError] = useState(false);
+  const categoryParam = new URLSearchParams(location.search).get(
+    categoryPage ? "id" : "category",
+  );
+  const selectedId = Number(categoryParam) || null;
+  useEffect(() => {
+    let active = true;
+    Promise.all([request("/api/items"), request("/api/categories")])
+      .then(([itemResponse, categoryResponse]) => {
+        if (!active) return;
+        const loadedItems = Array.isArray(itemResponse?.data)
+          ? itemResponse.data
+          : [];
+        setItems(loadedItems);
+        setCategories(
+          categoriesFromItems(
+            loadedItems,
+            Array.isArray(categoryResponse?.data) ? categoryResponse.data : [],
+          ),
+        );
+        setMessage("");
+        setIsError(false);
+        setIsLoading(false);
+      })
+      .catch((error) => {
+        if (!active) return;
+        setMessage(error.message);
+        setIsError(true);
+        setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  const selected = categories.find(
+    (item) => Number(item.categoryId) === selectedId,
+  );
+  const filtered = items.filter(
+    (item) =>
+      (!selectedId || Number(item.categoryId) === selectedId) &&
+      `${item.title ?? ""} ${item.description ?? ""} ${item.district ?? ""} ${item.city ?? ""}`
+        .toLocaleLowerCase("vi")
+        .includes(query.trim().toLocaleLowerCase("vi")),
+  );
+  const choices = [{ categoryId: null, categoryName: "Tất cả" }, ...categories];
+  useEffect(() => {
+    if (categoryPage)
+      document.title = `${selected?.categoryName || "Danh mục sản phẩm"} · ${SITE_NAME}`;
+  }, [categoryPage, selected]);
+  return categoryPage ? (
+    <main className="shell">
+      <p style={{ marginTop: 28 }}>
+        <a className="text-button" href={pageUrl("index")}>
+          ← Tất cả sản phẩm
+        </a>
+      </p>
+      <div className="section-heading">
+        <div>
+          <div className="eyebrow">Khám phá theo chủ đề</div>
+          <h1 style={{ fontSize: "clamp(34px,5vw,52px)", letterSpacing: -2 }}>
+            {selected?.categoryName ||
+              (isLoading
+                ? "Danh mục sản phẩm"
+                : selectedId
+                  ? "Danh mục không tồn tại"
+                  : "Danh mục sản phẩm")}
+          </h1>
+        </div>
+        <input
+          className="search"
+          type="search"
+          placeholder="Tìm theo tên, thành phố..."
+          aria-label="Tìm sản phẩm trong danh mục"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </div>
+      <div className="category-heading">
+        <h3>Các danh mục khác</h3>
+      </div>
+      {isLoading ? (
+        <CategorySkeleton />
+      ) : (
+        <CategoryLinks
+          categories={choices}
+          items={items}
+          selectedId={selectedId}
+        />
+      )}
+      {isLoading ? (
+        <ItemGridSkeleton />
+      ) : (
+        <ItemGrid items={filtered} categories={categories} />
+      )}
+      <Notice message={message} error={isError} />
+    </main>
+  ) : (
+    <main className="shell">
+      <section className="hero">
+        <div>
+          <div className="eyebrow">Trao điều bạn có · Nhận điều bạn cần</div>
+          <h1>
+            Món đồ cũ,
+            <br />
+            <span>niềm vui mới.</span>
+          </h1>
+          <p className="hero-copy">
+            Bạn có món đồ không còn sử dụng? Hãy đăng lên đây để tìm chủ nhân
+            mới nhé!
+          </p>
+          <div className="hero-buttons">
+            <a className="primary-btn" href="#catalog">
+              Khám phá sản phẩm →
+            </a>
+          </div>
+        </div>
+        <div
+          className="hero-art"
+          aria-label="Minh họa những món đồ đang được trao đổi"
+        >
+          <span className="art-note">Đồ tốt tìm chủ mới ♡</span>
+          <div className="art-card one" aria-hidden="true">
+            🎧
+          </div>
+          <div className="art-card two" aria-hidden="true">
+            ⌨️
+          </div>
+        </div>
+      </section>
+      <section id="catalog">
+        <div className="section-heading">
+          <div>
+            <div className="eyebrow">Gợi ý dành cho bạn</div>
+            <h2>Món đồ đang chờ chủ mới</h2>
+          </div>
+          <input
+            className="search"
+            type="search"
+            placeholder="Tìm theo tên, thành phố..."
+            aria-label="Tìm sản phẩm"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </div>
+        <div className="category-heading">
+          <h3>Khám phá danh mục</h3>
+          <span className="category-count">Chọn danh mục để xem sản phẩm</span>
+        </div>
+        {isLoading ? (
+          <CategorySkeleton />
+        ) : (
+          <CategoryLinks
+            categories={choices}
+            items={items}
+            selectedId={selectedId}
+          />
+        )}
+        {isLoading ? (
+          <ItemGridSkeleton />
+        ) : (
+          <ItemGrid items={filtered} categories={categories} />
+        )}
+        <Notice message={message} error={isError} />
+      </section>
+    </main>
+  );
+}
+
+function CategoryLinks({ categories, items, selectedId }) {
+  return (
+    <div className="category-row" aria-label="Danh mục sản phẩm">
+      {categories.map((category) => {
+        const count =
+          category.categoryId === null
+            ? items.length
+            : items.filter(
+                (item) =>
+                  Number(item.categoryId) === Number(category.categoryId),
+              ).length;
+        const href =
+          category.categoryId === null
+            ? pageUrl("index")
+            : `${pageUrl("category")}?id=${encodeURIComponent(category.categoryId)}`;
+        return (
+          <a
+            key={category.categoryId ?? "all"}
+            className={`category-chip${Number(category.categoryId) === selectedId && category.categoryId !== null ? " active" : ""}`}
+            href={href}
+          >
+            <span className="category-icon">
+              {category.categoryId === null ? "✨" : categoryEmoji(category)}
+            </span>
+            <span>{category.categoryName}</span>
+            <span className="category-count">{count}</span>
+          </a>
+        );
+      })}
+    </div>
+  );
+}
+
+function ProductPage() {
+  const id = new URLSearchParams(location.search).get("id");
+  const [item, setItem] = useState(null);
+  const [categories, setCategories] = useState([]);
+  const [message, setMessage] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
+  const [imageError, setImageError] = useState("");
+  useEffect(() => {
+    let active = true;
+    if (!id) {
+      setMessage("Không tìm thấy mã sản phẩm.");
+      return () => {
+        active = false;
+      };
+    }
+    Promise.all([request("/api/items"), request("/api/categories")])
+      .then(([itemResponse, categoryResponse]) => {
+        if (!active) return;
+        const items = Array.isArray(itemResponse?.data)
+          ? itemResponse.data
+          : [];
+        const selectedItem = items.find(
+          (candidate) => String(candidate.itemId) === id,
+        );
+        setCategories(
+          categoriesFromItems(
+            items,
+            Array.isArray(categoryResponse?.data) ? categoryResponse.data : [],
+          ),
+        );
+        if (!selectedItem) {
+          setMessage(
+            "Không tìm thấy sản phẩm hoặc sản phẩm không còn khả dụng.",
+          );
+          return;
+        }
+        setItem(selectedItem);
+        document.title = `${selectedItem.title} · ${SITE_NAME}`;
+      })
+      .catch((error) => {
+        if (active) setMessage(error.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id]);
+  useEffect(() => {
+    if (!item?.itemId) return undefined;
+    let active = true;
+    let objectUrl = "";
+    setImageUrl("");
+    setImageError("");
+    loadProductImage(item.itemId)
+      .then((image) => {
+        if (!active || !image) return;
+        objectUrl = URL.createObjectURL(image);
+        setImageUrl(objectUrl);
+      })
+      .catch((error) => {
+        if (active) setImageError(error.message);
+      });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [item?.itemId]);
+  const categoryName =
+    categories.find(
+      (category) => Number(category.categoryId) === Number(item?.categoryId),
+    )?.categoryName || `Danh mục ${item?.categoryId ?? ""}`;
+  return (
+    <main className="shell">
+      <p style={{ marginTop: 28 }}>
+        <a className="text-button" href={pageUrl("index")}>
+          ← Quay lại khám phá
+        </a>
+      </p>
+      {message && <Notice message={message} error />}
+      {imageError && <Notice message={imageError} error />}
+      {!item && !message && <ProductSkeleton />}
+      {item && (
+        <article className="product-detail form-card">
+          <div className="product-detail-visual">
+            {imageUrl ? (
+              <img className="product-photo" src={imageUrl} alt={item.title} />
+            ) : (
+              <span aria-hidden="true">{itemEmoji(item)}</span>
+            )}
+          </div>
+          <div>
+            <div className="eyebrow">{categoryName}</div>
+            <h2>{item.title}</h2>
+            <div className="detail-price">
+              {formatMoney(item.estimatedValue)}
+            </div>
+            <div className="detail-tags">
+              <span className="detail-tag">
+                {conditionLabel(item.conditionStatus)}
+              </span>
+              <span className="detail-tag">{tradeLabel(item.tradeMethod)}</span>
+            </div>
+            <h3>Mô tả sản phẩm</h3>
+            <p className="detail-description">
+              {item.description || "Chưa có mô tả."}
+            </p>
+            <div className="detail-list">
+              {item.brand && <div>🏷️ Thương hiệu: {item.brand}</div>}
+              <div>
+                📍 Khu vực:{" "}
+                {[item.district, item.city].filter(Boolean).join(", ") ||
+                  "Chưa cập nhật"}
+              </div>
+              {item.createdAt && (
+                <div>
+                  🗓️ Ngày đăng:{" "}
+                  {new Date(item.createdAt).toLocaleDateString("vi-VN")}
+                </div>
+              )}
+              {item.viewCount != null && (
+                <div>👁️ Lượt xem: {item.viewCount}</div>
+              )}
+            </div>
+            {item.exchangePreference && (
+              <div className="detail-trade">
+                <strong>Mong muốn trao đổi</strong>
+                <br />
+                {item.exchangePreference}
+              </div>
+            )}
+            <div className="detail-actions">
+              <a className="primary-btn" href={pageUrl("matches")}>
+                Chọn món này để trao đổi
+              </a>
+              <FavoriteButton itemId={item.itemId} />
+            </div>
+          </div>
+        </article>
+      )}
+    </main>
+  );
+}
+
+function ConfirmationProductCard({ item, heading }) {
+  return (
+    <article className="confirmation-item">
+      <div className="confirmation-item-header">
+        <span className="confirmation-item-visual" aria-hidden="true">
+          {itemEmoji(item)}
+        </span>
+        <div>
+          <div className="eyebrow">{heading}</div>
+          <h3>{item.title || "Sản phẩm"}</h3>
+        </div>
+      </div>
+      <div className="detail-price">{formatMoney(item.estimatedValue)}</div>
+      <div className="detail-tags">
+        <span className="detail-tag">
+          Danh mục {item.categoryId ?? "Chưa cập nhật"}
+        </span>
+        <span className="detail-tag">
+          {conditionLabel(item.conditionStatus)}
+        </span>
+        <span className="detail-tag">{tradeLabel(item.tradeMethod)}</span>
+      </div>
+      <p className="detail-description">
+        {item.description || "Chưa có mô tả."}
+      </p>
+      <div className="detail-list">
+        {item.brand && <div>🏷️ Thương hiệu: {item.brand}</div>}
+        <div>📍 Địa chỉ: {item.address || "Chưa cung cấp địa chỉ cụ thể"}</div>
+        <div>
+          📌 Khu vực:{" "}
+          {[item.district, item.city].filter(Boolean).join(", ") ||
+            "Chưa cập nhật"}
+        </div>
+        {item.exchangePreference && (
+          <div>🔄 Mong muốn trao đổi: {item.exchangePreference}</div>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function ExchangeConfirmationPage() {
+  const [selection, setSelection] = useState(null);
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [success, setSuccess] = useState(null);
+
+  useEffect(() => {
+    try {
+      const savedSelection = JSON.parse(
+        sessionStorage.getItem(exchangeConfirmationStorageKey) || "null",
+      );
+      if (!savedSelection?.ownedItem || !savedSelection?.matchItem) {
+        setError(
+          "Không tìm thấy thông tin xác nhận. Hãy quay lại và chọn món đồ phù hợp.",
+        );
+        return;
+      }
+      setSelection(savedSelection);
+    } catch {
+      setError(
+        "Không đọc được thông tin xác nhận. Hãy quay lại và chọn món đồ phù hợp.",
+      );
+    }
+  }, []);
+
+  async function sendRequest() {
+    if (!selection || submitting) return;
+    setSubmitting(true);
+    setError("");
+    try {
+      const result = await request("/api/deals", {
+        method: "POST",
+        body: JSON.stringify({
+          offeredItemId: Number(selection.ownedItem.itemId),
+          requestedItemId: Number(selection.matchItem.itemId),
+        }),
+      });
+      setSuccess(result?.data || result);
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <main className="shell">
+      <section className="form-card exchange-confirmation">
+        <div className="eyebrow">Xác nhận lựa chọn</div>
+        <h2>Thông tin trao đổi</h2>
+        <p className="form-intro">
+          Kiểm tra thông tin hai sản phẩm và địa chỉ trước khi tiếp tục.
+        </p>
+        {error ? (
+          <>
+            <Notice message={error} error />
+            <a className="primary-btn" href={pageUrl("matches")}>
+              Quay lại tìm món
+            </a>
+          </>
+        ) : !selection ? (
+          <div className="empty">Đang tải thông tin xác nhận...</div>
+        ) : (
+          <>
+            <div className="confirmation-grid">
+              <ConfirmationProductCard
+                item={selection.ownedItem}
+                heading="Món đồ của bạn"
+              />
+              <ConfirmationProductCard
+                item={selection.matchItem}
+                heading="Món đồ bạn đã chọn"
+              />
+            </div>
+            {success ? (
+              <Notice
+                message={
+                  success.status === "ACCEPTED"
+                    ? "Yêu cầu đã được chấp nhận. Bạn có thể mở cuộc trò chuyện."
+                    : "Yêu cầu trao đổi đã được gửi và đang chờ phản hồi."
+                }
+              />
+            ) : (
+              <Notice message="Sau khi xác nhận, yêu cầu trao đổi sẽ được gửi và lưu trên máy chủ." />
+            )}
+            <div className="form-footer">
+              {success?.conversationId != null ? (
+                <a
+                  className="primary-btn"
+                  href={`${pageUrl("messages")}?conversationId=${encodeURIComponent(success.conversationId)}`}
+                >
+                  Mở cuộc trò chuyện
+                </a>
+              ) : (
+                <button
+                  className="primary-btn"
+                  type="button"
+                  disabled={submitting}
+                  onClick={sendRequest}
+                >
+                  {submitting ? "Đang gửi..." : "Gửi yêu cầu trao đổi"}
+                </button>
+              )}
+              <a
+                className="ghost-btn"
+                href={pageUrl(
+                  "matches",
+                  `?itemId=${encodeURIComponent(selection.ownedItem.itemId)}`,
+                )}
+              >
+                Quay lại kết quả
+              </a>
+            </div>
+          </>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function AccountPage() {
+  const [mode, setMode] = useState("login");
+  const [message, setMessage] = useState("");
+  const [isError, setIsError] = useState(false);
+  const [showForgot, setShowForgot] = useState(false);
+  const [resetEmail, setResetEmail] = useState("");
+  function notify(text, error = false) {
+    setMessage(text);
+    setIsError(error);
+  }
+  async function submitAuth(event) {
+    event.preventDefault();
+    notify("");
+    const form = event.currentTarget;
+    const values = formValues(form);
+    try {
+      const result = await request(
+        `/api/auth/${mode === "register" ? "register" : "login"}`,
+        {
+          method: "POST",
+          body: JSON.stringify(values),
+        },
+      );
+      if (mode === "register") {
+        notify(
+          result?.message || "Tạo tài khoản thành công. Bạn hãy đăng nhập.",
+        );
+        form.reset();
+        setMode("login");
+        return;
+      }
+      if (typeof result?.data !== "string" || !result.data)
+        throw new Error("Máy chủ chưa trả về mã đăng nhập hợp lệ.");
+      localStorage.setItem(TOKEN_KEY, result.data);
+      localStorage.removeItem(PROFILE_KEY);
+      window.location.href = pageUrl("index");
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) {
+        clearSession();
+      }
+      notify(error.message, true);
+    }
+  }
+  async function submitForgot(event) {
+    event.preventDefault();
+    notify("");
+    const values = formValues(event.currentTarget);
+    try {
+      const result = await request("/api/auth/forgot-password", {
+        method: "POST",
+        body: JSON.stringify({ email: values.email }),
+      });
+      setResetEmail(values.email.trim());
+      notify(
+        result?.message ||
+          result?.data ||
+          "Nếu email tồn tại, hướng dẫn đặt lại mật khẩu đã được gửi.",
+      );
+    } catch (error) {
+      notify(error.message, true);
+    }
+  }
+  async function resendResetCode() {
+    if (!resetEmail) return;
+    notify("");
+    try {
+      await request("/api/auth/forgot-password", {
+        method: "POST",
+        body: JSON.stringify({ email: resetEmail }),
+      });
+      notify(
+        "Yêu cầu gửi mã đã được tiếp nhận. Hãy kiểm tra Hộp thư đến và Spam.",
+      );
+    } catch (error) {
+      notify(error.message, true);
+    }
+  }
+  async function submitReset(event) {
+    event.preventDefault();
+    notify("");
+    const values = formValues(event.currentTarget);
+    if (values.newPassword !== values.confirmPassword) {
+      notify("Mật khẩu nhập lại không khớp.", true);
+      return;
+    }
+    try {
+      const result = await request("/api/auth/reset-password", {
+        method: "POST",
+        body: JSON.stringify({
+          email: resetEmail,
+          code: values.code,
+          newPassword: values.newPassword,
+          confirmPassword: values.confirmPassword,
+        }),
+      });
+      notify(result?.message || result?.data || "Đặt lại mật khẩu thành công.");
+      setResetEmail("");
+      setShowForgot(false);
+      setMode("login");
+    } catch (error) {
+      notify(error.message, true);
+    }
+  }
+  const registering = mode === "register";
+  return (
+    <main className="shell">
+      <section className="form-card" style={{ maxWidth: 480 }}>
+        <div className="eyebrow">Chào mừng bạn</div>
+        <h2>
+          {resetEmail
+            ? "Đặt mật khẩu mới"
+            : showForgot
+              ? "Quên mật khẩu"
+              : registering
+                ? "Tạo tài khoản"
+                : "Đăng nhập"}
+        </h2>
+        {!resetEmail && !showForgot && (
+          <>
+            <p className="form-intro">
+              Đăng nhập để chia sẻ món đồ và tìm những món phù hợp.
+            </p>
+            <div className="auth-tabs">
+              <button
+                type="button"
+                className={`auth-tab${!registering ? " active" : ""}`}
+                onClick={() => {
+                  setMode("login");
+                  notify("");
+                }}
+              >
+                Đăng nhập
+              </button>
+              <button
+                type="button"
+                className={`auth-tab${registering ? " active" : ""}`}
+                onClick={() => {
+                  setMode("register");
+                  notify("");
+                }}
+              >
+                Tạo tài khoản
+              </button>
+            </div>
+            <form className="auth-form" onSubmit={submitAuth}>
+              {registering && (
+                <>
+                  <div className="field">
+                    <label htmlFor="fullName">Họ và tên</label>
+                    <input
+                      id="fullName"
+                      name="fullName"
+                      required
+                      autoComplete="name"
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="email">Email</label>
+                    <input
+                      id="email"
+                      name="email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                    />
+                  </div>
+                </>
+              )}
+              <div className="field">
+                <label htmlFor="username">Tên đăng nhập</label>
+                <input
+                  id="username"
+                  name="username"
+                  required
+                  minLength="3"
+                  maxLength="50"
+                  placeholder="Nhập username"
+                  autoComplete="username"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="password">Mật khẩu</label>
+                <input
+                  id="password"
+                  name="password"
+                  type="password"
+                  required
+                  minLength="6"
+                  autoComplete={
+                    registering ? "new-password" : "current-password"
+                  }
+                />
+              </div>
+              <button className="primary-btn" type="submit">
+                {registering ? "Tạo tài khoản" : "Đăng nhập"}
+              </button>
+              {!registering && (
+                <button
+                  className="text-button"
+                  type="button"
+                  onClick={() => {
+                    setShowForgot(true);
+                    notify("");
+                  }}
+                >
+                  Quên mật khẩu?
+                </button>
+              )}
+              <ToastNotice message={message} error={isError} />
+            </form>
+          </>
+        )}
+        {showForgot && !resetEmail && (
+          <form className="auth-form" onSubmit={submitForgot}>
+            <p className="form-intro">
+              Nhập email đã đăng ký để nhận mã đặt lại mật khẩu.
+            </p>
+            <div className="field">
+              <label htmlFor="forgotEmail">Email</label>
+              <input
+                id="forgotEmail"
+                name="email"
+                type="email"
+                required
+                autoComplete="email"
+              />
+            </div>
+            <button className="primary-btn" type="submit">
+              Gửi mã xác nhận
+            </button>
+            <button
+              className="text-button"
+              type="button"
+              onClick={() => {
+                setShowForgot(false);
+                notify("");
+              }}
+            >
+              Quay lại đăng nhập
+            </button>
+            <ToastNotice message={message} error={isError} />
+          </form>
+        )}
+        {resetEmail && (
+          <form className="auth-form" onSubmit={submitReset}>
+            <p className="form-intro">
+              Nhập mã 6 số trong email và đặt mật khẩu mới.
+            </p>
+            <div className="field">
+              <label htmlFor="resetCode">Mã xác nhận</label>
+              <input
+                id="resetCode"
+                name="code"
+                required
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                maxLength="6"
+                autoComplete="one-time-code"
+                placeholder="Nhập mã 6 số"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="newPassword">Mật khẩu mới</label>
+              <input
+                id="newPassword"
+                name="newPassword"
+                type="password"
+                required
+                minLength="8"
+                autoComplete="new-password"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="confirmPassword">Nhập lại mật khẩu mới</label>
+              <input
+                id="confirmPassword"
+                name="confirmPassword"
+                type="password"
+                required
+                minLength="8"
+                autoComplete="new-password"
+              />
+            </div>
+            <button className="primary-btn" type="submit">
+              Cập nhật mật khẩu
+            </button>
+            <button
+              className="text-button"
+              type="button"
+              onClick={resendResetCode}
+            >
+              Gửi lại mã
+            </button>
+            <ToastNotice message={message} error={isError} />
+          </form>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function LoginPrompt({ title, description, next }) {
+  return (
+    <section className="form-card" style={{ maxWidth: 560 }}>
+      <div className="eyebrow">Cần đăng nhập</div>
+      <h2>{title}</h2>
+      <p className="form-intro">{description}</p>
+      <div className="hero-buttons">
+        <a className="primary-btn" href={`${pageUrl("account")}?next=${next}`}>
+          Đăng nhập
+        </a>
+        <a className="ghost-btn" href={`${pageUrl("account")}?next=${next}`}>
+          Tạo tài khoản
+        </a>
+      </div>
+    </section>
+  );
+}
+
+function PostPage() {
+  const { loggedIn, profile } = useSession();
+  const editingItemId = new URLSearchParams(location.search).get("editId");
+  const [categories, setCategories] = useState([]);
+  const [isLoadingCategories, setIsLoadingCategories] = useState(true);
+  const [editingItem, setEditingItem] = useState(null);
+  const [isLoadingEdit, setIsLoadingEdit] = useState(Boolean(editingItemId));
+  const [message, setMessage] = useState("");
+  const [isError, setIsError] = useState(false);
+  const [postedItemId, setPostedItemId] = useState("");
+  const [imageFile, setImageFile] = useState(null);
+  const [imagePreview, setImagePreview] = useState("");
+  useEffect(() => {
+    if (!imageFile) {
+      setImagePreview("");
+      return undefined;
+    }
+    const previewUrl = URL.createObjectURL(imageFile);
+    setImagePreview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [imageFile]);
+  useEffect(() => {
+    if (!loggedIn) return undefined;
+    let active = true;
+    setIsLoadingCategories(true);
+    request("/api/categories")
+      .then((result) => {
+        if (!active) return;
+        const availableCategories = categoriesFromItems(
+          [],
+          Array.isArray(result?.data) ? result.data : [],
+        );
+        setCategories(availableCategories);
+        setMessage(
+          availableCategories.length
+            ? ""
+            : "Chưa có danh mục từ sản phẩm hiện có; chưa thể đăng sản phẩm.",
+        );
+        setIsError(!availableCategories.length);
+      })
+      .catch((error) => {
+        if (!active) return;
+        setMessage(error.message);
+        setIsError(true);
+      })
+      .finally(() => {
+        if (active) setIsLoadingCategories(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [loggedIn]);
+  useEffect(() => {
+    if (!loggedIn || !editingItemId) return undefined;
+    let active = true;
+    setIsLoadingEdit(true);
+    request("/api/items/mine")
+      .then((result) => {
+        const ownedItem = (Array.isArray(result?.data) ? result.data : []).find(
+          (item) => String(item.itemId) === String(editingItemId),
+        );
+        if (!ownedItem) {
+          throw new Error("Không tìm thấy bài đăng đang hoạt động để chỉnh sửa.");
+        }
+        if (active) setEditingItem(ownedItem);
+      })
+      .catch((error) => {
+        if (active) {
+          setMessage(error.message);
+          setIsError(true);
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoadingEdit(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [loggedIn, editingItemId]);
+  function chooseImage(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setImageFile(null);
+      setMessage("Vui lòng chọn tệp hình ảnh.");
+      setIsError(true);
+      event.target.value = "";
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setImageFile(null);
+      setMessage("Ảnh không được vượt quá 5 MB.");
+      setIsError(true);
+      event.target.value = "";
+      return;
+    }
+    setImageFile(file);
+    setMessage("");
+    setIsError(false);
+  }
+  async function submit(event) {
+    event.preventDefault();
+    setPostedItemId("");
+    setMessage("");
+    setIsError(false);
+    const form = event.currentTarget;
+    const values = formValues(form);
+    values.categoryId = Number(values.categoryId);
+    values.estimatedValue = Number(values.estimatedValue);
+    values.preferredCategoryId = values.preferredCategoryId
+      ? Number(values.preferredCategoryId)
+      : null;
+    for (const key of ["brand", "exchangePreference", "address", "district"])
+      if (!values[key]) values[key] = null;
+    try {
+      const result = await request(
+        editingItemId
+          ? `/api/items/${encodeURIComponent(editingItemId)}`
+          : "/api/items",
+        {
+          method: editingItemId ? "PUT" : "POST",
+          body: JSON.stringify(values),
+        },
+      );
+      if (result?.data?.userId != null && profile?.username) {
+        localStorage.setItem(
+          ownerIdStorageKey(profile.username),
+          String(result.data.userId),
+        );
+      }
+      const createdItemId = result?.data?.itemId;
+      setPostedItemId(createdItemId != null ? String(createdItemId) : "");
+      setMessage(
+        editingItemId
+          ? "Đã cập nhật bài đăng."
+          : "Sản phẩm đã đăng thành công!",
+      );
+      setIsError(false);
+      if (imageFile && createdItemId != null) {
+        try {
+          const formData = new FormData();
+          formData.append("file", imageFile);
+          await request(
+            `/api/items/${encodeURIComponent(createdItemId)}/images`,
+            {
+              method: "POST",
+              body: formData,
+            },
+          );
+        } catch (imageError) {
+          setMessage(
+            `Bài đăng đã lưu nhưng ảnh chưa tải lên được: ${imageError.message}`,
+          );
+          setIsError(true);
+        }
+      }
+      if (!editingItemId) form.reset();
+      setImageFile(null);
+    } catch (error) {
+      setPostedItemId("");
+      setMessage(error.message);
+      setIsError(true);
+    }
+  }
+  return (
+    <main className="shell">
+      {!loggedIn ? (
+        <LoginPrompt
+          title="Đăng nhập để đăng sản phẩm"
+          description="Sau khi đăng nhập hoặc tạo tài khoản, bạn sẽ được đưa trở lại biểu mẫu đăng sản phẩm."
+          next="post-item.html"
+        />
+      ) : editingItemId && (isLoadingEdit || isLoadingCategories) ? (
+        <p className="form-card" role="status">
+          Đang tải bài đăng...
+        </p>
+      ) : editingItemId && !editingItem ? (
+        <section className="form-card">
+          <ToastNotice message={message} error={isError} />
+          <a className="ghost-btn" href={pageUrl("profile")}>
+            Quay lại trang cá nhân
+          </a>
+        </section>
+      ) : (
+        <form
+          className="form-card"
+          key={editingItem?.itemId || "new-item"}
+          onSubmit={submit}
+        >
+          <div className="eyebrow">Chia sẻ món đồ</div>
+          <h2>
+            {editingItemId ? "Chỉnh sửa bài đăng" : "Đăng sản phẩm của bạn"}
+          </h2>
+          <p className="form-intro">
+            Mô tả rõ tình trạng và điều bạn muốn nhận lại để mọi người dễ tìm
+            thấy sản phẩm.
+          </p>
+          <div className="form-grid">
+            <div className="field full">
+              <span className="field-label">Ảnh thực tế sản phẩm</span>
+              <div className="image-picker">
+                {imagePreview ? (
+                  <img
+                    className="image-preview"
+                    src={imagePreview}
+                    alt="Ảnh sản phẩm xem trước"
+                  />
+                ) : (
+                  <div className="image-placeholder" aria-hidden="true">
+                    📷
+                  </div>
+                )}
+                <div className="image-picker-content">
+                  <strong>
+                    {imageFile ? imageFile.name : "Thêm ảnh sản phẩm"}
+                  </strong>
+                  <span>Chọn ảnh rõ nét, định dạng ảnh, tối đa 5 MB.</span>
+                  <input
+                    id="itemImage"
+                    className="image-file-input"
+                    type="file"
+                    accept="image/*"
+                    onClick={() => {
+                      setMessage("");
+                      setIsError(false);
+                    }}
+                    onChange={chooseImage}
+                  />
+                  <label
+                    className="ghost-btn image-select-button"
+                    htmlFor="itemImage"
+                  >
+                    Chọn ảnh
+                  </label>
+                </div>
+              </div>
+              <span className="field-hint">
+                Ảnh mới sẽ được tải lên khi bạn lưu bài đăng.
+              </span>
+            </div>
+            <div className="field full">
+              <label htmlFor="itemTitle">Tên sản phẩm *</label>
+              <input
+                id="itemTitle"
+                name="title"
+                required
+                maxLength="200"
+                placeholder="Ví dụ: Bàn phím cơ Keychron K2"
+                defaultValue={editingItem?.title || ""}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="categoryId">Danh mục *</label>
+              <select
+                id="categoryId"
+                name="categoryId"
+                required
+                disabled={!categories.length}
+                defaultValue={editingItem?.categoryId || ""}
+              >
+                <option value="">Chọn danh mục</option>
+                {categories.map((category) => (
+                  <option key={category.categoryId} value={category.categoryId}>
+                    {category.categoryName}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="brand">Thương hiệu</label>
+              <input
+                id="brand"
+                name="brand"
+                maxLength="100"
+                placeholder="Ví dụ: Sony"
+                defaultValue={editingItem?.brand || ""}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="conditionStatus">Tình trạng</label>
+              <select
+                id="conditionStatus"
+                name="conditionStatus"
+                defaultValue={editingItem?.conditionStatus || "USED_GOOD"}
+              >
+                <option value="LIKE_NEW">Như mới</option>
+                <option value="USED_GOOD">Đã qua sử dụng - tốt</option>
+                <option value="USED">Đã qua sử dụng</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="estimatedValue">Giá trị ước tính (₫) *</label>
+              <input
+                id="estimatedValue"
+                name="estimatedValue"
+                type="number"
+                min="0"
+                step="1000"
+                required
+                placeholder="1200000"
+                defaultValue={editingItem?.estimatedValue || ""}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="tradeMethod">Cách trao đổi</label>
+              <select
+                id="tradeMethod"
+                name="tradeMethod"
+                defaultValue={editingItem?.tradeMethod || "BOTH"}
+              >
+                <option value="BOTH">Trao đổi hoặc bán</option>
+                <option value="EXCHANGE">Chỉ trao đổi</option>
+                <option value="SELL">Bán</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="city">Thành phố *</label>
+              <input
+                id="city"
+                name="city"
+                required
+                maxLength="100"
+                placeholder="TP. Hồ Chí Minh"
+                defaultValue={editingItem?.city || ""}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="district">Quận / huyện</label>
+              <input
+                id="district"
+                name="district"
+                maxLength="100"
+                placeholder="Quận 1"
+                defaultValue={editingItem?.district || ""}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="address">Địa chỉ (không bắt buộc)</label>
+              <input
+                id="address"
+                name="address"
+                maxLength="255"
+                placeholder="Khu vực hẹn giao dịch"
+                defaultValue={editingItem?.address || ""}
+              />
+            </div>
+            <div className="field full">
+              <label htmlFor="description">Mô tả chi tiết *</label>
+              <textarea
+                id="description"
+                name="description"
+                required
+                placeholder="Món đồ còn tốt, phụ kiện đi kèm..."
+                defaultValue={editingItem?.description || ""}
+              />
+            </div>
+            <div className="field full">
+              <label htmlFor="exchangePreference">Bạn muốn đổi lấy gì?</label>
+              <textarea
+                id="exchangePreference"
+                name="exchangePreference"
+                placeholder="Ví dụ: Muốn đổi sang tai nghe chụp tai"
+                defaultValue={editingItem?.exchangePreference || ""}
+              />
+            </div>
+            <div className="field full">
+              <label htmlFor="preferredCategoryId">
+                Danh mục món đồ bạn muốn nhận (nếu có)
+              </label>
+              <select
+                id="preferredCategoryId"
+                name="preferredCategoryId"
+                defaultValue={editingItem?.preferredCategoryId || ""}
+              >
+                <option value="">Không giới hạn theo danh mục</option>
+                {categories.map((category) => (
+                  <option key={category.categoryId} value={category.categoryId}>
+                    {category.categoryName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="form-footer">
+            <button
+              className="primary-btn"
+              type="submit"
+              disabled={!categories.length}
+            >
+              {editingItemId ? "Lưu thay đổi" : "Đăng sản phẩm"}
+            </button>
+          </div>
+          <ToastNotice message={message} error={isError} />
+          {postedItemId && (
+            <div className="form-footer">
+              <a
+                className="primary-btn"
+                href={pageUrl(
+                  "product",
+                  `?id=${encodeURIComponent(postedItemId)}`,
+                )}
+              >
+                {editingItemId ? "Xem bài đăng" : "Xem sản phẩm vừa đăng"}
+              </a>
+            </div>
+          )}
+        </form>
+      )}
+    </main>
+  );
+}
+
+function MatchesPage() {
+  const { loggedIn } = useSession();
+  const [ownItems, setOwnItems] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [candidates, setCandidates] = useState([]);
+  const [cityOptions, setCityOptions] = useState([]);
+  const [isLoadingLocations, setIsLoadingLocations] = useState(false);
+  const [candidateIndex, setCandidateIndex] = useState(0);
+  const [selectedItemId, setSelectedItemId] = useState(
+    new URLSearchParams(location.search).get("itemId") || "",
+  );
+  const [searchByOffer, setSearchByOffer] = useState(true);
+  const [searchByWanted, setSearchByWanted] = useState(false);
+  const [wantedKeyword, setWantedKeyword] = useState("");
+  const [notice, setNotice] = useState(null);
+  const [busy, setBusy] = useState("");
+  const [itemsLoaded, setItemsLoaded] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
+  const [district, setDistrict] = useState("");
+  const [city, setCity] = useState("");
+  const districtOptions = districtsForCity(cityOptions, city);
+
+  const selectedOffer = ownItems.find(
+    (item) => String(item.itemId) === selectedItemId,
+  );
+  const activeOffer = searchByOffer ? selectedOffer : null;
+  const hasOfferSelected = ownItems.some(
+    (item) => String(item.itemId) === selectedItemId,
+  );
+  const hasWantedEntered = Boolean(wantedKeyword.trim());
+  const canSearch =
+    ((searchByOffer && hasOfferSelected) ||
+      (searchByWanted && hasWantedEntered)) &&
+    !busy;
+  const currentCandidate = candidates[candidateIndex] || null;
+  useEffect(() => {
+    if (!loggedIn) return undefined;
+    let active = true;
+    const controller = new AbortController();
+    setItemsLoaded(false);
+    setIsLoadingLocations(true);
+    fetchCityLocations(controller.signal)
+      .then((locations) => {
+        if (active) setCityOptions(locations);
+      })
+      .catch((error) => {
+        if (active && error.name !== "AbortError") {
+          setNotice({ message: error.message, error: true });
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoadingLocations(false);
+      });
+    request("/api/items/mine")
+      .then((result) => {
+        if (!active) return;
+        setOwnItems(Array.isArray(result?.data) ? result.data : []);
+      })
+      .catch((error) => {
+        if (!active) return;
+        setNotice({ message: error.message, error: true });
+      })
+      .finally(() => {
+        if (active) setItemsLoaded(true);
+      });
+    request("/api/categories")
+      .then((result) => {
+        if (active && Array.isArray(result?.data)) setCategories(result.data);
+      })
+      .catch((error) => {
+        if (active) setNotice({ message: error.message, error: true });
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [loggedIn]);
+
+  async function searchItems(event) {
+    if (event) event.preventDefault();
+    if (!canSearch) {
+      setNotice({
+        message:
+          searchByOffer && !hasOfferSelected && searchByWanted && !hasWantedEntered
+            ? "Hãy chọn món muốn đổi hoặc nhập món cần tìm."
+            : searchByOffer && !hasOfferSelected && !searchByWanted
+              ? "Hãy chọn món bạn muốn đem đổi."
+              : "Hãy nhập món đồ bạn đang tìm.",
+        error: true,
+      });
+      return;
+    }
+
+    const searchStartedAt = Date.now();
+    setBusy("search");
+    setNotice(null);
+    setCandidates([]);
+    setCandidateIndex(0);
+    setHasSearched(false);
+    try {
+      const result = await request("/api/matching/candidates", {
+        method: "POST",
+        body: JSON.stringify({
+          myOfferItemId:
+            searchByOffer && hasOfferSelected
+              ? Number(selectedOffer.itemId)
+              : null,
+          wantedItemKeyword:
+            searchByWanted && hasWantedEntered ? wantedKeyword.trim() : null,
+          district: district || null,
+          city: city || null,
+        }),
+      });
+      const rows = Array.isArray(result?.data) ? result.data : [];
+      setCandidates(rows);
+      setHasSearched(true);
+      setNotice({
+        message: rows.length
+          ? `Tìm thấy ${rows.length} món phù hợp.`
+          : "Chưa có món phù hợp. Thử kiểm tra bài đăng hoặc thay đổi tiêu chí tìm kiếm.",
+        error: false,
+      });
+    } catch (error) {
+      setNotice({ message: error.message, error: true });
+    } finally {
+      const remainingSearchTime = 1700 - (Date.now() - searchStartedAt);
+      if (remainingSearchTime > 0) {
+        await new Promise((resolve) => setTimeout(resolve, remainingSearchTime));
+      }
+      setBusy("");
+    }
+  }
+
+  async function submitChoice(direction) {
+    if (!currentCandidate || busy) return;
+    if (direction === "MATCH" && !activeOffer) {
+      setNotice({
+        message:
+          "Bật tiêu chí món muốn đổi, chọn món của bạn rồi tìm lại để kiểm tra độ phù hợp hai chiều.",
+        error: true,
+      });
+      return;
+    }
+    if (direction === "MATCH" && !currentCandidate.canRequestExchange) {
+      setNotice({
+        message:
+          "Hai món chưa đáp ứng đủ điều kiện trao đổi hai chiều hoặc cách trao đổi không tương thích. Kiểm tra mong muốn trên cả hai bài.",
+        error: true,
+      });
+      return;
+    }
+    if (direction === "PASS") {
+      setCandidateIndex((index) => index + 1);
+      setNotice({ message: "Đã bỏ qua món đồ này.", error: false });
+      return;
+    }
+    setBusy(direction);
+    setNotice(null);
+    try {
+      const result = await request("/api/deals", {
+        method: "POST",
+        body: JSON.stringify({
+          offeredItemId: Number(activeOffer.itemId),
+          requestedItemId: Number(currentCandidate.itemId),
+        }),
+      });
+      setCandidateIndex((index) => index + 1);
+      setNotice({
+        message: "Đã gửi yêu cầu trao đổi. Người đăng sẽ nhận được thông báo.",
+        error: false,
+      });
+      window.dispatchEvent(new CustomEvent("matchrequestchange"));
+    } catch (error) {
+      setNotice({ message: error.message, error: true });
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function startConversation() {
+    if (!currentCandidate || busy) return;
+    setBusy("MESSAGE");
+    setNotice(null);
+    try {
+      const result = await request("/api/conversations", {
+        method: "POST",
+        body: JSON.stringify({
+          targetItemId: Number(currentCandidate.itemId),
+        }),
+      });
+      const conversation = result?.data;
+      if (!conversation?.conversationId) {
+        throw new Error("Không thể mở cuộc trò chuyện với chủ món.");
+      }
+
+      const params = new URLSearchParams({
+        conversationId: String(conversation.conversationId),
+        partnerId: String(conversation.otherUserId || currentCandidate.ownerId),
+        partnerUsername:
+          conversation.otherUsername || currentCandidate.ownerUsername || "",
+        partnerName:
+          conversation.otherFullName || currentCandidate.ownerFullName || "",
+        targetItemId: String(conversation.targetItemId || currentCandidate.itemId),
+        targetItemTitle:
+          conversation.targetItemTitle || currentCandidate.title || "Món đồ đang quan tâm",
+      });
+      window.location.assign(`${pageUrl("messages")}?${params.toString()}`);
+    } catch (error) {
+      setNotice({ message: error.message, error: true });
+    } finally {
+      setBusy("");
+    }
+  }
+
+  function resetSearch() {
+    setCandidates([]);
+    setCandidateIndex(0);
+    setHasSearched(false);
+    setNotice(null);
+  }
+
+  return (
+    <main className="shell match-shell">
+      {!loggedIn ? (
+        <LoginPrompt
+          title="Đăng nhập để khám phá món đổi"
+          description="Đăng nhập để tìm món phù hợp, gửi đề xuất và trao đổi với thành viên khác."
+          next="matches.html"
+        />
+      ) : (
+        <section className="match-experience">
+          <div className="match-intro">
+            <div className="match-intro-copy">
+              <span className="match-kicker">TRAO ĐỔI CÓ CHỌN LỌC</span>
+              <h1>Tìm món phù hợp để trao đổi</h1>
+              <p>
+                Ghép nhu cầu với món đồ đang có. Khi hai bên cùng quan tâm, bạn
+                có thể liên hệ để thống nhất việc trao đổi.
+              </p>
+            </div>
+            <div className="match-intro-mark" aria-hidden="true">
+              <span>↔</span>
+            </div>
+          </div>
+
+          <div className="match-workspace">
+            <aside className="match-preferences">
+              <div className="match-section-heading">
+                <span className="match-step" aria-hidden="true">
+                  ⌕
+                </span>
+                <div>
+                  <h2>Tiêu chí trao đổi</h2>
+                  <p>Chọn món của bạn và món muốn tìm.</p>
+                </div>
+              </div>
+              <fieldset className="match-criteria">
+                <legend>Lọc theo (có thể chọn cả hai)</legend>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={searchByOffer}
+                    disabled={Boolean(busy)}
+                    onChange={(event) => {
+                      setSearchByOffer(event.target.checked);
+                      resetSearch();
+                    }}
+                  />
+                  <span>1. Món đồ bạn muốn đổi</span>
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={searchByWanted}
+                    disabled={Boolean(busy)}
+                    onChange={(event) => {
+                      setSearchByWanted(event.target.checked);
+                      resetSearch();
+                    }}
+                  />
+                  <span>2. Món đồ bạn cần tìm</span>
+                </label>
+              </fieldset>
+              {searchByOffer && itemsLoaded && !ownItems.length && (
+                <div className="match-no-items">
+                  <span aria-hidden="true">📦</span>
+                  <strong>Bạn chưa có món đồ khả dụng</strong>
+                  <p>Bạn vẫn có thể tìm theo món đồ cần tìm.</p>
+                  <a className="primary-btn" href={pageUrl("post-item")}>
+                    + Đăng món đồ
+                  </a>
+                </div>
+              )}
+              {searchByOffer && ownItems.length > 0 && (
+                <label className="match-field">
+                  <span>Món bạn muốn đổi</span>
+                  <select
+                    value={selectedItemId}
+                    disabled={!itemsLoaded || !ownItems.length || Boolean(busy)}
+                    onChange={(event) => {
+                      setSelectedItemId(event.target.value);
+                      resetSearch();
+                    }}
+                  >
+                    <option value="">Chưa chọn món đồ</option>
+                    {ownItems.map((item) => (
+                      <option key={item.itemId} value={item.itemId}>
+                        {item.title} · {formatMoney(item.estimatedValue)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {searchByOffer && selectedOffer && (
+                <div className="match-offer-preview">
+                  <span className="match-offer-icon" aria-hidden="true">
+                    {itemEmoji(selectedOffer)}
+                  </span>
+                  <span>
+                    <small>MÓN ĐANG ĐEM ĐỔI</small>
+                    <strong>{selectedOffer.title}</strong>
+                    <em>
+                      {conditionLabel(selectedOffer.conditionStatus)} ·{" "}
+                      {formatMoney(selectedOffer.estimatedValue)}
+                    </em>
+                  </span>
+                </div>
+              )}
+              {searchByWanted && (
+                <label className="match-field">
+                  <span>Món đồ bạn cần tìm</span>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    disabled={Boolean(busy)}
+                    placeholder="Ví dụ: tai nghe chụp tai"
+                    value={wantedKeyword}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        searchItems(event);
+                      }
+                    }}
+                    onChange={(event) => {
+                      setWantedKeyword(event.target.value);
+                      resetSearch();
+                    }}
+                  />
+                </label>
+              )}
+              <label className="match-field">
+                <span>Tỉnh / thành phố (không bắt buộc)</span>
+                <select
+                  value={city}
+                  disabled={Boolean(busy) || isLoadingLocations}
+                  onChange={(event) => {
+                    setCity(event.target.value);
+                    setDistrict("");
+                    resetSearch();
+                  }}
+                >
+                  <option value="">
+                    {isLoadingLocations ? "Đang tải địa giới..." : "Tất cả tỉnh / thành"}
+                  </option>
+                  {cityOptions.map((location) => (
+                    <option key={location.name} value={location.name}>
+                      {location.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="match-field">
+                <span>Quận / huyện (không bắt buộc)</span>
+                <select
+                  value={district}
+                  disabled={Boolean(busy) || !city || isLoadingLocations}
+                  onChange={(event) => {
+                    setDistrict(event.target.value);
+                    resetSearch();
+                  }}
+                >
+                  <option value="">Tất cả quận / huyện</option>
+                  {districtOptions.map((districtName) => (
+                    <option key={districtName} value={districtName}>
+                      {districtName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                className="match-find-button"
+                type="button"
+                disabled={!canSearch || !itemsLoaded || (!searchByOffer && !searchByWanted)}
+                onClick={searchItems}
+              >
+                {busy === "search" ? (
+                  <>
+                    <span className="match-button-spinner" aria-hidden="true" />
+                    Đang tìm món hợp...
+                  </>
+                ) : (
+                  <>
+                    <span aria-hidden="true">⌕</span>
+                    Tìm món phù hợp
+                  </>
+                )}
+              </button>
+              <div className="match-safety-note">
+                <span aria-hidden="true">🛡</span>
+                <span>
+                  Gửi yêu cầu cần chọn món của bạn và phù hợp hai chiều.
+                </span>
+              </div>
+            </aside>
+
+            <section className="match-discovery" aria-label="Khám phá món đồ">
+              <div className="match-discovery-header">
+                <div>
+                  <span className="match-kicker">KẾT QUẢ ĐỀ XUẤT</span>
+                  <h2>Món đồ có thể phù hợp</h2>
+                </div>
+                <span className="match-count">
+                  {currentCandidate
+                    ? `${candidateIndex + 1} / ${candidates.length}`
+                    : hasSearched
+                      ? "Hết danh sách"
+                      : "Sẵn sàng"}
+                </span>
+              </div>
+              {notice && (
+                <p
+                  className={`match-notice${notice.error ? " error" : ""}`}
+                  role={notice.error ? "alert" : "status"}
+                >
+                  {notice.message}
+                </p>
+              )}
+              {busy === "search" ? (
+                <div className="match-deck-empty" aria-live="polite">
+                  <span className="match-search-orbit" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  <strong>
+                    Đang quét và tìm người trao đổi phù hợp với bạn...
+                  </strong>
+                  <span>Đang đối chiếu cả hai chiều theo tiêu chí đã chọn.</span>
+                </div>
+              ) : currentCandidate ? (
+                <>
+                  <div className="match-item-listing" aria-live="polite">
+                    <article
+                      className="match-item-card"
+                      key={currentCandidate.itemId}
+                    >
+                      <div className="match-card-photo">
+                        <CardImage item={currentCandidate} />
+                        <span className="match-card-category">
+                          {categories.find(
+                            (category) =>
+                              Number(category.categoryId) ===
+                              Number(currentCandidate.categoryId),
+                          )?.categoryName || "Danh mục khác"}
+                        </span>
+                      </div>
+                      <div className="match-card-content">
+                        <div className="match-card-title-row">
+                          <div>
+                            <span className="match-owner">
+                              {currentCandidate.ownerFullName ||
+                                `@${currentCandidate.ownerUsername || "thành viên"}`}
+                            </span>
+                            {currentCandidate.ownerFullName &&
+                              currentCandidate.ownerUsername && (
+                                <span className="match-owner">
+                                  @{currentCandidate.ownerUsername}
+                                </span>
+                              )}
+                            <h3>{currentCandidate.title}</h3>
+                          </div>
+                          <strong className="match-card-value">
+                            {formatMoney(currentCandidate.estimatedValue)}
+                          </strong>
+                        </div>
+                        <div className="match-card-tags">
+                          <span>
+                            {conditionLabel(currentCandidate.conditionStatus)}
+                          </span>
+                          <span>
+                            📍{" "}
+                            {[currentCandidate.district, currentCandidate.city]
+                              .filter(Boolean)
+                              .join(", ") || "Chưa cập nhật khu vực"}
+                          </span>
+                        </div>
+                        <div className="match-reciprocal-fit" aria-live="polite">
+                          {searchByWanted && (
+                            <span
+                              className={
+                                currentCandidate.wantedMatchesPartnerOffer
+                                  ? "match-fit-positive"
+                                  : "match-fit-neutral"
+                              }
+                            >
+                              {currentCandidate.wantedMatchesPartnerOffer
+                                ? "Món này khớp từ khóa bạn tìm"
+                                : "Món này chưa khớp từ khóa bạn tìm"}
+                            </span>
+                          )}
+                          {activeOffer ? (
+                            <>
+                              <span
+                                className={
+                                  currentCandidate.partnerWantedMatchesMyOffer
+                                    ? "match-fit-positive"
+                                    : "match-fit-neutral"
+                                }
+                              >
+                                {currentCandidate.partnerWantedMatchesMyOffer
+                                  ? "Người đăng muốn đổi lấy món của bạn"
+                                  : "Người đăng chưa tìm món bạn đem đổi"}
+                              </span>
+                              <span
+                                className={
+                                  currentCandidate.myOfferWantsCandidate
+                                    ? "match-fit-positive"
+                                    : "match-fit-neutral"
+                                }
+                              >
+                                {currentCandidate.myOfferWantsCandidate
+                                  ? "Bạn đang tìm món này"
+                                  : "Bạn chưa tìm món này"}
+                              </span>
+                              <strong
+                                className={
+                                  currentCandidate.canRequestExchange
+                                    ? "match-fit-positive"
+                                    : "match-fit-neutral"
+                                }
+                              >
+                                {currentCandidate.canRequestExchange
+                                  ? "Có thể gửi yêu cầu trao đổi"
+                                  : "Chưa phù hợp để trao đổi"}
+                              </strong>
+                            </>
+                          ) : (
+                            <span className="match-fit-neutral">
+                              Bạn có thể nhắn tin với chủ món để bàn về trao đổi.
+                            </span>
+                          )}
+                        </div>
+                        <p className="match-card-description">
+                          {currentCandidate.description ||
+                            "Chủ món chưa thêm mô tả."}
+                        </p>
+                        <div className="match-card-wanted">
+                          <span aria-hidden="true">↗</span>
+                          <div>
+                            <small>CHỦ MÓN ĐANG TÌM</small>
+                            <strong>
+                              {currentCandidate.exchangePreference ||
+                                "Đang linh hoạt với các đề xuất trao đổi"}
+                            </strong>
+                          </div>
+                        </div>
+                        <a
+                          className="match-details-link"
+                          href={`${pageUrl("product")}?id=${encodeURIComponent(currentCandidate.itemId)}`}
+                        >
+                          Xem chi tiết <span aria-hidden="true">↗</span>
+                        </a>
+                      </div>
+                    </article>
+                  </div>
+                  <div className="match-item-actions">
+                    <button
+                      className="match-pass-button"
+                      type="button"
+                      disabled={Boolean(busy)}
+                      onClick={() => submitChoice("PASS")}
+                    >
+                      <span aria-hidden="true">−</span>
+                      Không phù hợp
+                    </button>
+                    <button
+                      className="match-offer-button"
+                      type="button"
+                      disabled={Boolean(busy)}
+                      title={
+                        !activeOffer
+                          ? "Mở cuộc trò chuyện với chủ món để bàn về trao đổi"
+                          : currentCandidate.canRequestExchange
+                            ? "Gửi yêu cầu trao đổi món này"
+                            : "Hai món chưa thỏa điều kiện trao đổi hai chiều"
+                      }
+                      onClick={() =>
+                        activeOffer ? submitChoice("MATCH") : startConversation()
+                      }
+                    >
+                      <span aria-hidden="true">↔</span>
+                      {!activeOffer
+                        ? busy === "MESSAGE"
+                          ? "Đang mở tin nhắn..."
+                          : "Nhắn tin trao đổi"
+                        : currentCandidate.canRequestExchange
+                          ? "Gửi yêu cầu trao đổi"
+                          : "Chưa khớp hai chiều"}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="match-deck-empty">
+                  <span className="match-empty-art" aria-hidden="true">
+                    {hasSearched ? "✓" : "⌕"}
+                  </span>
+                  <strong>
+                    {hasSearched
+                      ? "Không tìm thấy thêm món theo tiêu chí này"
+                      : "Bắt đầu tìm món trao đổi"}
+                  </strong>
+                  <span>
+                    {hasSearched
+                      ? "Thử chọn hoặc điều chỉnh một trong hai tiêu chí tìm kiếm."
+                      : "Chọn tiêu chí bên trái rồi tìm những món phù hợp với bạn."}
+                  </span>
+                  {hasSearched && (
+                    <button
+                      className="match-empty-button"
+                      type="button"
+                      onClick={resetSearch}
+                    >
+                      Chỉnh tiêu chí tìm kiếm
+                    </button>
+                  )}
+                </div>
+              )}
+            </section>
+          </div>
+        </section>
+      )}
+
+    </main>
+  );
+}
+
+function conversationSummary(conversation) {
+  const topic = conversation?.topic?.trim();
+  if (topic) return `Trao đổi về ${topic}`;
+  const offeredItemTitle = conversation?.offeredItemTitle?.trim();
+  const targetItemTitle = conversation?.targetItemTitle?.trim();
+  if (offeredItemTitle && targetItemTitle) {
+    return `${offeredItemTitle} ↔ ${targetItemTitle}`;
+  }
+  if (targetItemTitle) return `Trao đổi về ${targetItemTitle}`;
+  return conversation?.lastMessage || "Bắt đầu trao đổi qua tin nhắn";
+}
+
+function MessagesPage() {
+  const { loggedIn, profile } = useSession();
+  const [initialConversation] = useState(() => {
+    const params = new URLSearchParams(location.search);
+    const conversationId = params.get("conversationId");
+    if (!conversationId) return null;
+    return {
+      conversationId,
+      otherUserId: params.get("partnerId") || "",
+      dealId: params.get("dealId") || "",
+      otherUsername: params.get("partnerUsername") || "",
+      otherFullName: params.get("partnerName") || "",
+      offeredItemId: params.get("offeredItemId") || "",
+      targetItemId: params.get("targetItemId") || "",
+      offeredItemTitle: params.get("myOfferTitle") || "",
+      targetItemTitle: params.get("targetItemTitle") || "",
+      lastMessage: "",
+    };
+  });
+  const [conversations, setConversations] = useState([]);
+  const [selectedId, setSelectedId] = useState(
+    new URLSearchParams(location.search).get("conversationId") || "",
+  );
+  const [messages, setMessages] = useState([]);
+  const [error, setError] = useState("");
+  const [draft, setDraft] = useState("");
+  const clientRef = React.useRef(null);
+  const chatMessagesRef = React.useRef(null);
+
+  useEffect(() => {
+    if (!loggedIn) return undefined;
+    let active = true;
+    request("/api/conversations")
+      .then((result) => {
+        if (!active) return;
+        const rows = Array.isArray(result) ? result : [];
+        const hasInitialConversation =
+          initialConversation &&
+          !rows.some(
+            (row) =>
+              String(row.conversationId) ===
+              String(initialConversation.conversationId),
+          );
+        setConversations(hasInitialConversation
+          ? [initialConversation, ...rows]
+          : initialConversation
+            ? rows.map((row) =>
+                String(row.conversationId) === String(initialConversation.conversationId)
+                    ? {
+                        ...row,
+                        ...initialConversation,
+                        otherUserId: initialConversation.otherUserId || row.otherUserId,
+                        otherUsername:
+                          initialConversation.otherUsername || row.otherUsername,
+                        otherFullName:
+                          initialConversation.otherFullName || row.otherFullName,
+                        dealId: initialConversation.dealId || row.dealId,
+                        offeredItemTitle:
+                          initialConversation.offeredItemTitle || row.offeredItemTitle,
+                        targetItemTitle:
+                          initialConversation.targetItemTitle || row.targetItemTitle,
+                        lastMessage: row.lastMessage || initialConversation.lastMessage,
+                      }
+                  : row,
+              )
+            : rows);
+        if (!selectedId && rows.length) {
+          setSelectedId(String(rows[0].conversationId));
+        }
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [loggedIn]);
+
+  useEffect(() => {
+    if (!loggedIn || !selectedId) return undefined;
+    let active = true;
+    setError("");
+    setMessages([]);
+    request(`/api/conversations/${encodeURIComponent(selectedId)}/messages`)
+      .then((result) => {
+        if (active) setMessages(Array.isArray(result) ? result : []);
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message);
+      });
+
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (!token)
+      return () => {
+        active = false;
+      };
+    const client = new Client({
+      brokerURL: `${WS_BASE}/ws`,
+      connectHeaders: { Authorization: `Bearer ${token}` },
+      reconnectDelay: 5000,
+      onConnect: () =>
+        client.subscribe(`/user/queue/conversations/${selectedId}`, (frame) => {
+          const incoming = JSON.parse(frame.body);
+          setMessages((current) =>
+            current.some((entry) => entry.messageId === incoming.messageId)
+              ? current
+              : [...current, incoming],
+          );
+        }),
+    });
+    clientRef.current = client;
+    client.activate();
+    return () => {
+      active = false;
+      clientRef.current = null;
+      client.deactivate();
+    };
+  }, [loggedIn, selectedId]);
+
+  useEffect(() => {
+    const container = chatMessagesRef.current;
+    if (container) container.scrollTop = container.scrollHeight;
+  }, [messages]);
+
+  async function sendMessage(event) {
+    event.preventDefault();
+    if (!draft.trim() || !selectedId) return;
+    const content = draft.trim();
+    setDraft("");
+    setError("");
+    try {
+      if (clientRef.current?.connected) {
+        clientRef.current.publish({
+          destination: `/app/chat/${selectedId}`,
+          body: JSON.stringify({
+            content,
+            dealId: selectedConversation?.dealId || null,
+          }),
+        });
+      } else {
+        const response = await request(
+          `/api/conversations/${encodeURIComponent(selectedId)}/messages`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              content,
+              dealId: selectedConversation?.dealId || null,
+            }),
+          },
+        );
+        const sent = response?.data || response;
+        setMessages((current) =>
+          current.some((entry) => entry.messageId === sent.messageId)
+            ? current
+            : [...current, sent],
+        );
+      }
+      setError("");
+    } catch (requestError) {
+      setDraft(content);
+      setError(requestError.message);
+    }
+  }
+
+  if (!loggedIn)
+    return (
+      <main className="shell">
+        <LoginPrompt
+          title="Đăng nhập để xem tin nhắn"
+          description="Bạn cần đăng nhập để liên hệ với chủ món đồ."
+          next="messages.html"
+        />
+      </main>
+    );
+  const selectedConversation =
+    conversations.find(
+      (entry) => String(entry.conversationId) === String(selectedId),
+    ) ||
+    (initialConversation &&
+    String(initialConversation.conversationId) === String(selectedId)
+      ? initialConversation
+      : null);
+  return (
+    <main className="shell">
+      <section className="chat-layout form-card">
+        <aside className="conversation-list">
+          <div className="eyebrow">Trao đổi</div>
+          <h2>Tin nhắn</h2>
+          {!conversations.length && (
+            <p className="form-intro">
+              Mở tin nhắn từ món đồ bạn quan tâm để trao đổi trực tiếp với chủ món.
+            </p>
+          )}
+          {conversations.map((conversation) => (
+            <button
+              key={conversation.conversationId}
+              className={`conversation-link${String(conversation.conversationId) === String(selectedId) ? " active" : ""}`}
+              type="button"
+              onClick={() => setSelectedId(String(conversation.conversationId))}
+            >
+              <strong>@{conversation.otherUsername}</strong>
+              <span>{conversationSummary(conversation)}</span>
+            </button>
+          ))}
+        </aside>
+        <section className="chat-panel">
+          {selectedConversation ? (
+            <>
+              <header className="chat-heading">
+                <strong>@{selectedConversation.otherUsername}</strong>
+                <span>{conversationSummary(selectedConversation)}</span>
+              </header>
+              {selectedConversation.dealId && (
+                <div className="chat-deal-context">
+                  <strong>Trao đổi #{selectedConversation.dealId}</strong>
+                  <span>{conversationSummary(selectedConversation)}</span>
+                </div>
+              )}
+              <div
+                ref={chatMessagesRef}
+                className="chat-messages"
+                aria-live="polite"
+              >
+                {messages.map((entry) => {
+                  const isMine = isOwnChatMessage(entry, profile);
+                  const senderLabel = isMine
+                    ? "Bạn"
+                    : profileDisplayName(
+                        {
+                          fullName: selectedConversation?.otherFullName,
+                          username: selectedConversation?.otherUsername,
+                        },
+                        "Người trao đổi",
+                      );
+                  return (
+                    <article
+                      key={entry.messageId}
+                      className={`chat-bubble${isMine ? " mine" : ""}`}
+                    >
+                      <span className="chat-sender">{senderLabel}</span>
+                      <p>{entry.content}</p>
+                      <time>
+                        {new Date(entry.sentAt || entry.createdAt).toLocaleString(
+                          "vi-VN",
+                        )}
+                      </time>
+                    </article>
+                  );
+                })}
+              </div>
+              <form className="chat-compose" onSubmit={sendMessage}>
+                <input
+                  aria-label="Nội dung tin nhắn"
+                  value={draft}
+                  onChange={(event) => setDraft(event.target.value)}
+                  maxLength="2000"
+                  placeholder="Nhập tin nhắn..."
+                />
+                <button
+                  className="primary-btn"
+                  type="submit"
+                  disabled={!draft.trim()}
+                >
+                  Gửi
+                </button>
+              </form>
+            </>
+          ) : (
+            <div className="empty">Chưa có cuộc trò chuyện nào được chọn.</div>
+          )}
+          <ToastNotice message={error} error={Boolean(error)} />
+        </section>
+      </section>
+    </main>
+  );
+}
+
+function ProfilePage() {
+  const { loggedIn, profile } = useSession();
+  const [profileData, setProfileData] = useState(profile || {});
+  const [cityValue, setCityValue] = useState(profile?.city || "");
+  const [districtValue, setDistrictValue] = useState(profile?.district || "");
+  const [cityOptions, setCityOptions] = useState([]);
+  const [isLoadingLocations, setIsLoadingLocations] = useState(false);
+  const [locationLoadError, setLocationLoadError] = useState("");
+  const [items, setItems] = useState([]);
+  const [ownItems, setOwnItems] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [favoriteIds, setFavoriteIds] = useState([]);
+  const [activeTab, setActiveTab] = useState("posted");
+  const [message, setMessage] = useState("");
+  const [isError, setIsError] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState("");
+  const [deletingItemId, setDeletingItemId] = useState("");
+
+  useEffect(() => {
+    setCityValue(profileData?.city || "");
+    setDistrictValue(profileData?.district || "");
+  }, [profileData?.city, profileData?.district]);
+
+  useEffect(() => {
+    if (!loggedIn) return undefined;
+    const controller = new AbortController();
+    let active = true;
+    setIsLoadingLocations(true);
+    setLocationLoadError("");
+
+    fetchCityLocations(controller.signal)
+      .then((locations) => {
+        if (active) setCityOptions(locations);
+      })
+      .catch((error) => {
+        if (!active || error.name === "AbortError") return;
+        setLocationLoadError("Không tải được gợi ý địa giới. Bạn vẫn có thể tự nhập.");
+      })
+      .finally(() => {
+        if (active) setIsLoadingLocations(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [loggedIn]);
+
+  useEffect(() => {
+    if (!loggedIn) return undefined;
+    let active = true;
+    Promise.all([
+      request("/api/users/me"),
+      request("/api/items"),
+      request("/api/items/mine"),
+      request("/api/categories"),
+    ])
+      .then(([profileResult, itemResult, ownItemResult, categoryResult]) => {
+        if (!active) return;
+        const freshProfile = profileResult?.data;
+        if (freshProfile) {
+          setProfileData(freshProfile);
+          storeProfile(freshProfile);
+        }
+        const allItems = Array.isArray(itemResult?.data) ? itemResult.data : [];
+        setItems(allItems);
+        setOwnItems(
+          Array.isArray(ownItemResult?.data) ? ownItemResult.data : [],
+        );
+        setCategories(
+          categoriesFromItems(
+            allItems,
+            Array.isArray(categoryResult?.data) ? categoryResult.data : [],
+          ),
+        );
+      })
+      .catch((requestError) => {
+        if (active) {
+          setMessage(requestError.message);
+          setIsError(true);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [loggedIn]);
+
+  useEffect(() => {
+    const username = profileData?.username || profile?.username;
+    setFavoriteIds(readFavoriteIds(username));
+    const syncFavorites = () => setFavoriteIds(readFavoriteIds(username));
+    window.addEventListener("favoriteschange", syncFavorites);
+    window.addEventListener("storage", syncFavorites);
+    return () => {
+      window.removeEventListener("favoriteschange", syncFavorites);
+      window.removeEventListener("storage", syncFavorites);
+    };
+  }, [profileData?.username, profile?.username]);
+
+  async function saveProfile(event) {
+    event.preventDefault();
+    setIsSaving(true);
+    setMessage("");
+    setIsError(false);
+    try {
+      const values = formValues(event.currentTarget);
+      for (const field of [
+        "phoneNumber",
+        "bio",
+        "address",
+        "district",
+        "city",
+      ]) {
+        if (!values[field]?.trim()) values[field] = null;
+      }
+      const result = await request("/api/users/me", {
+        method: "PUT",
+        body: JSON.stringify(values),
+      });
+      setProfileData(result.data);
+      storeProfile(result.data);
+      setMessage(result?.message || "Đã lưu thông tin cá nhân.");
+    } catch (requestError) {
+      setMessage(requestError.message);
+      setIsError(true);
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function uploadProfileImage(imageKind, file) {
+    if (!file) return;
+    if (!file.type.startsWith("image/") || file.size > 5 * 1024 * 1024) {
+      setMessage("Chọn ảnh JPG, PNG hoặc WebP, dung lượng tối đa 5 MB.");
+      setIsError(true);
+      return;
+    }
+    setUploadingImage(imageKind);
+    setMessage("");
+    setIsError(false);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const result = await request(`/api/users/me/${imageKind}`, {
+        method: "POST",
+        body: formData,
+      });
+      setProfileData(result.data);
+      storeProfile(result.data);
+      setMessage(
+        result?.message ||
+          (imageKind === "avatar"
+            ? "Đã cập nhật ảnh đại diện."
+            : "Đã cập nhật ảnh bìa."),
+      );
+    } catch (requestError) {
+      setMessage(requestError.message);
+      setIsError(true);
+    } finally {
+      setUploadingImage("");
+    }
+  }
+
+  async function deletePostedItem(item) {
+    if (!window.confirm(`Bạn có chắc muốn xóa bài đăng "${item.title}"?`)) {
+      return;
+    }
+    setDeletingItemId(String(item.itemId));
+    setMessage("");
+    setIsError(false);
+    try {
+      await request(`/api/items/${encodeURIComponent(item.itemId)}`, {
+        method: "DELETE",
+      });
+      setOwnItems((current) =>
+        current.filter(
+          (currentItem) => String(currentItem.itemId) !== String(item.itemId),
+        ),
+      );
+      setItems((current) =>
+        current.filter(
+          (currentItem) => String(currentItem.itemId) !== String(item.itemId),
+        ),
+      );
+      setMessage("Đã ẩn bài đăng khỏi danh sách trao đổi.");
+    } catch (requestError) {
+      setMessage(requestError.message);
+      setIsError(true);
+    } finally {
+      setDeletingItemId("");
+    }
+  }
+
+  if (!loggedIn)
+    return (
+      <main className="shell">
+        <LoginPrompt
+          title="Đăng nhập để xem trang cá nhân"
+          description="Đăng nhập để xem và cập nhật thông tin tài khoản, ảnh đại diện và ảnh bìa."
+          next="profile.html"
+        />
+      </main>
+    );
+
+  const postedItems = ownItems;
+  const savedItems = items.filter((item) =>
+    favoriteIds.includes(String(item.itemId)),
+  );
+  const wantedItems = postedItems.filter(
+    (item) =>
+      String(item.exchangePreference || "").trim() ||
+      item.preferredCategoryId != null,
+  );
+  const profileName = profileDisplayName(profileData || profile);
+  const profilePicture =
+    profileAvatarUrl(profileData) || profileAvatarUrl(profile);
+  const coverPicture = profileData?.coverImageUrl || profile?.coverImageUrl;
+  const districtOptions = districtsForCity(cityOptions, cityValue);
+
+  return (
+    <main className="shell profile-shell">
+      <div
+        className={`profile-banner${coverPicture ? " has-cover" : ""}`}
+        style={
+          coverPicture
+            ? {
+                backgroundImage: `linear-gradient(90deg, rgba(20, 43, 30, .68), rgba(20, 43, 30, .12)), url("${assetUrl(coverPicture)}")`,
+              }
+            : undefined
+        }
+      >
+        <div className="profile-avatar">
+          {profilePicture ? (
+            <img
+              src={assetUrl(profilePicture)}
+              alt={`Ảnh đại diện ${profileName}`}
+            />
+          ) : (
+            profileInitial(profileData || profile)
+          )}
+        </div>
+        <div className="profile-copy">
+          <div className="eyebrow">Trang cá nhân</div>
+          <h1>{profileName}</h1>
+          <p>
+            @
+            {profileData?.username ||
+              profile?.username ||
+              "Thành viên TradeHub"}
+          </p>
+        </div>
+        {profileData?.roleName === "ROLE_ADMIN" && (
+          <span className="profile-role-badge">Quản trị viên</span>
+        )}
+      </div>
+
+      <section className="form-card profile-settings" id="settings">
+        <div className="profile-settings-heading">
+          <div>
+            <div className="eyebrow">Cài đặt & tùy chỉnh</div>
+            <h2>Thông tin cá nhân</h2>
+            <p>Quản lý cách cộng đồng nhìn thấy bạn trên TradeHub.</p>
+          </div>
+        </div>
+        <div className="profile-media-settings">
+          <div className="profile-media-preview">
+            {profilePicture ? (
+              <img src={assetUrl(profilePicture)} alt="" />
+            ) : (
+              profileInitial(profileData || profile)
+            )}
+          </div>
+          <div className="profile-media-copy">
+            <strong>Ảnh đại diện & ảnh bìa</strong>
+            <span>JPG, PNG hoặc WebP · tối đa 5 MB mỗi ảnh.</span>
+          </div>
+          <label className="ghost-btn profile-upload-btn">
+            {uploadingImage === "avatar" ? "Đang tải ảnh..." : "Đổi avatar"}
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              disabled={Boolean(uploadingImage)}
+              onChange={(event) => {
+                uploadProfileImage("avatar", event.target.files?.[0]);
+                event.target.value = "";
+              }}
+            />
+          </label>
+          <label className="ghost-btn profile-upload-btn">
+            {uploadingImage === "cover" ? "Đang tải ảnh..." : "Đổi ảnh bìa"}
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              disabled={Boolean(uploadingImage)}
+              onChange={(event) => {
+                uploadProfileImage("cover", event.target.files?.[0]);
+                event.target.value = "";
+              }}
+            />
+          </label>
+        </div>
+        <form
+          className="form-grid profile-edit-form"
+          key={JSON.stringify(profileData)}
+          onSubmit={saveProfile}
+        >
+          <div className="field">
+            <label htmlFor="profileFullName">Họ và tên</label>
+            <input
+              id="profileFullName"
+              name="fullName"
+              maxLength={100}
+              required
+              defaultValue={profileDisplayName(
+                {
+                  fullName: profileData?.fullName || profile?.fullName,
+                  username: profileData?.username || profile?.username,
+                },
+                "",
+              )}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="profileEmail">Email</label>
+            <input
+              id="profileEmail"
+              name="email"
+              type="email"
+              maxLength={100}
+              required
+              defaultValue={profileData?.email || ""}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="profilePhone">Số điện thoại</label>
+            <input
+              id="profilePhone"
+              name="phoneNumber"
+              maxLength={15}
+              defaultValue={profileData?.phoneNumber || ""}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="profileCity">Thành phố</label>
+            <input
+              id="profileCity"
+              name="city"
+              list="profile-city-options"
+              maxLength={100}
+              value={cityValue}
+              onChange={(event) => {
+                const nextCity = event.target.value;
+                if (
+                  normalizeLocationName(nextCity) !==
+                  normalizeLocationName(cityValue)
+                ) {
+                  setDistrictValue("");
+                }
+                setCityValue(nextCity);
+              }}
+            />
+            <datalist id="profile-city-options">
+              {cityOptions.map((city) => (
+                <option key={city.name} value={city.name} />
+              ))}
+            </datalist>
+            <span className="field-hint">
+              Nhập để tìm kiếm, chọn gợi ý hoặc nhập tên khác.
+            </span>
+          </div>
+          <div className="field">
+            <label htmlFor="profileDistrict">Quận / huyện</label>
+            <input
+              id="profileDistrict"
+              name="district"
+              list="profile-district-options"
+              maxLength={100}
+              value={districtValue}
+              onChange={(event) => setDistrictValue(event.target.value)}
+            />
+            <datalist id="profile-district-options">
+              {districtOptions.map((district) => (
+                <option key={district} value={district} />
+              ))}
+            </datalist>
+            <span className="field-hint" role={locationLoadError ? "status" : undefined}>
+              {locationLoadError ||
+                (isLoadingLocations
+                  ? "Đang tải gợi ý địa giới..."
+                  : cityValue && !districtOptions.length
+                    ? "Chọn thành phố từ gợi ý để lọc quận/huyện; bạn vẫn có thể nhập tự do."
+                    : districtOptions.length
+                      ? "Gợi ý quận/huyện được lọc theo thành phố đã chọn."
+                      : "Chọn hoặc nhập thành phố để xem gợi ý quận/huyện.")}
+            </span>
+          </div>
+          <div className="field">
+            <label htmlFor="profileAddress">Địa chỉ</label>
+            <input
+              id="profileAddress"
+              name="address"
+              maxLength={255}
+              defaultValue={profileData?.address || ""}
+            />
+          </div>
+          <div className="field full">
+            <label htmlFor="profileBio">Giới thiệu</label>
+            <textarea
+              id="profileBio"
+              name="bio"
+              rows={3}
+              maxLength={1000}
+              defaultValue={profileData?.bio || ""}
+            />
+          </div>
+          <div className="field full profile-save-row">
+            <button className="primary-btn" type="submit" disabled={isSaving}>
+              {isSaving ? "Đang lưu..." : "Lưu thay đổi"}
+            </button>
+          </div>
+        </form>
+        {(message || isError) && (
+          <ToastNotice message={message} error={isError} />
+        )}
+      </section>
+
+      <section className="form-card profile-items">
+        <div
+          className="auth-tabs profile-tabs"
+          role="tablist"
+          aria-label="Sản phẩm cá nhân"
+        >
+          <button
+            className={`auth-tab${activeTab === "posted" ? " active" : ""}`}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "posted"}
+            onClick={() => setActiveTab("posted")}
+          >
+            Món đồ đã đăng ({postedItems.length})
+          </button>
+          <button
+            className={`auth-tab${activeTab === "saved" ? " active" : ""}`}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "saved"}
+            onClick={() => setActiveTab("saved")}
+          >
+            Đã lưu & yêu thích ({savedItems.length})
+          </button>
+          <button
+            className={`auth-tab${activeTab === "wanted" ? " active" : ""}`}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "wanted"}
+            onClick={() => setActiveTab("wanted")}
+          >
+            Món muốn trao đổi ({wantedItems.length})
+          </button>
+        </div>
+        {activeTab === "posted" ? (
+          postedItems.length ? (
+            <div className="items-grid">
+              {postedItems.map((item) => (
+                <ItemCard
+                  key={item.itemId}
+                  item={item}
+                  categories={categories}
+                  status={item.status}
+                  action={
+                    <div className="profile-item-actions">
+                      <a
+                        className="ghost-btn"
+                        href={pageUrl(
+                          "post-item",
+                          `?editId=${encodeURIComponent(item.itemId)}`,
+                        )}
+                      >
+                        Chỉnh sửa
+                      </a>
+                      <button
+                        className="text-button"
+                        type="button"
+                        disabled={Boolean(deletingItemId)}
+                        onClick={() => deletePostedItem(item)}
+                      >
+                        {deletingItemId === String(item.itemId)
+                          ? "Đang xóa..."
+                          : "Xóa bài đăng"}
+                      </button>
+                    </div>
+                  }
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="empty">
+              Bạn chưa có món đồ đang hoạt động.{" "}
+              <a href={pageUrl("post-item")}>Đăng món đầu tiên</a>
+            </div>
+          )
+        ) : activeTab === "saved" ? (
+          savedItems.length ? (
+            <ItemGrid items={savedItems} categories={categories} />
+          ) : (
+            <div className="empty">Bạn chưa lưu món đồ yêu thích nào.</div>
+          )
+        ) : wantedItems.length ? (
+          <div className="wanted-items-list">
+            {wantedItems.map((item) => {
+              const preferredCategory =
+                categories.find(
+                  (category) =>
+                    Number(category.categoryId) ===
+                    Number(item.preferredCategoryId),
+                )?.categoryName || `Danh mục ${item.preferredCategoryId}`;
+              const wantedTitle =
+                String(item.exchangePreference || "").trim() ||
+                `Món thuộc ${preferredCategory}`;
+              return (
+                <article className="wanted-item-card" key={item.itemId}>
+                  <span className="wanted-item-icon" aria-hidden="true">
+                    {itemEmoji({
+                      title: wantedTitle,
+                      categoryId: item.preferredCategoryId,
+                    })}
+                  </span>
+                  <div className="wanted-item-details">
+                    <span className="eyebrow">
+                      Mong muốn đổi từ: {item.title}
+                    </span>
+                    <h3>{wantedTitle}</h3>
+                    {item.preferredCategoryId != null && (
+                      <span>Danh mục ưu tiên: {preferredCategory}</span>
+                    )}
+                    <span>
+                      Món đang đăng: {formatMoney(item.estimatedValue)} ·{" "}
+                      {[item.district, item.city].filter(Boolean).join(", ") ||
+                        "Chưa cập nhật khu vực"}
+                    </span>
+                  </div>
+                  <a
+                    className="ghost-btn"
+                    href={`${pageUrl("product")}?id=${encodeURIComponent(item.itemId)}`}
+                  >
+                    Xem món đang đăng
+                  </a>
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="empty">
+            <p>Bạn chưa có món đồ mong muốn nào trong bài đăng.</p>
+            <a className="primary-btn" href={pageUrl("post-item")}>
+              Đăng món và thêm mong muốn
+            </a>
+          </div>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function AdminDashboardPage() {
+  const { loggedIn, profile } = useSession();
+  const [dashboard, setDashboard] = useState(null);
+  const [accounts, setAccounts] = useState([]);
+  const [listings, setListings] = useState([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!loggedIn) return undefined;
+    let active = true;
+    Promise.all([
+      request("/api/admin/dashboard"),
+      request("/api/admin/accounts"),
+      request("/api/admin/listings"),
+    ])
+      .then(([dashboardResult, accountResult, listingResult]) => {
+        if (!active) return;
+        setDashboard(dashboardResult?.data || null);
+        setAccounts(
+          Array.isArray(accountResult?.data) ? accountResult.data : [],
+        );
+        setListings(
+          Array.isArray(listingResult?.data) ? listingResult.data : [],
+        );
+        setError("");
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [loggedIn]);
+
+  async function updateAccount(accountId, route, payload) {
+    try {
+      const result = await request(
+        `/api/admin/accounts/${accountId}/${route}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        },
+      );
+      if (result?.data) {
+        setAccounts((rows) =>
+          rows.map((row) => (row.userId === accountId ? result.data : row)),
+        );
+      }
+      setError("");
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  }
+
+  async function updateListing(itemId, status) {
+    try {
+      const result = await request(`/api/admin/listings/${itemId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      if (result?.data) {
+        setListings((rows) =>
+          rows.map((row) => (row.itemId === itemId ? result.data : row)),
+        );
+      }
+      setError("");
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  }
+
+  if (!loggedIn) {
+    return (
+      <main className="shell">
+        <LoginPrompt
+          title="Đăng nhập"
+          description="Đăng nhập để tiếp tục sử dụng TradeHub."
+          next="admin.html"
+        />
+      </main>
+    );
+  }
+
+  if (profile?.roleName && profile.roleName !== "ROLE_ADMIN") {
+    return (
+      <main className="shell">
+        <section className="form-card admin-denied">
+          <span aria-hidden="true">🔒</span>
+          <h1>Bạn không có quyền truy cập</h1>
+          <p>Dashboard chỉ dành cho tài khoản có vai trò quản trị viên.</p>
+          <a className="primary-btn" href={pageUrl("index")}>
+            Về trang chủ
+          </a>
+        </section>
+      </main>
+    );
+  }
+
+  return (
+    <main className="shell admin-shell">
+      <section className="admin-heading">
+        <div>
+          <span className="eyebrow">TRADEHUB · QUẢN TRỊ</span>
+          <h1>Dashboard quản lý</h1>
+          <p>Quản lý thành viên, tin đăng và tình hình hoạt động.</p>
+        </div>
+        <span className="admin-role-chip">ROLE_ADMIN</span>
+      </section>
+      {error && <ToastNotice message={error} error />}
+      {loading ? (
+        <div className="empty">Đang tải dữ liệu quản trị...</div>
+      ) : (
+        <>
+          <section className="admin-stat-grid" aria-label="Thống kê">
+            {[
+              ["Tài khoản", dashboard?.accountCount],
+              ["Đang hoạt động", dashboard?.activeAccountCount],
+              ["Quản trị viên", dashboard?.adminCount],
+              ["Tổng tin đăng", dashboard?.listingCount],
+              ["Đang khả dụng", dashboard?.availableListingCount],
+              ["Chờ duyệt", dashboard?.pendingReviewCount],
+            ].map(([label, count]) => (
+              <article className="admin-stat-card" key={label}>
+                <span>{label}</span>
+                <strong>{Number(count || 0).toLocaleString("vi-VN")}</strong>
+              </article>
+            ))}
+          </section>
+
+          <section className="form-card admin-panel">
+            <div className="admin-panel-heading">
+              <div>
+                <span className="eyebrow">THÀNH VIÊN</span>
+                <h2>Quản lý tài khoản</h2>
+              </div>
+              <span>{accounts.length} tài khoản</span>
+            </div>
+            <div className="admin-table-wrap">
+              <table className="admin-table">
+                <thead>
+                  <tr>
+                    <th>Tài khoản</th>
+                    <th>Email</th>
+                    <th>Vai trò</th>
+                    <th>Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {accounts.map((account) => (
+                    <tr key={account.userId}>
+                      <td>
+                        <strong>{profileDisplayName(account)}</strong>
+                        <small>@{account.username}</small>
+                      </td>
+                      <td>{account.email}</td>
+                      <td>
+                        <select
+                          aria-label={`Vai trò của ${account.username}`}
+                          value={account.roleName}
+                          onChange={(event) =>
+                            updateAccount(account.userId, "role", {
+                              roleName: event.target.value,
+                            })
+                          }
+                        >
+                          <option value="ROLE_USER">Người dùng</option>
+                          <option value="ROLE_MODERATOR">Điều hành viên</option>
+                          <option value="ROLE_ADMIN">Quản trị viên</option>
+                        </select>
+                      </td>
+                      <td>
+                        <button
+                          className={`admin-status-toggle${account.active ? " active" : ""}`}
+                          type="button"
+                          aria-pressed={account.active}
+                          onClick={() =>
+                            updateAccount(account.userId, "status", {
+                              active: !account.active,
+                            })
+                          }
+                        >
+                          {account.active ? "Đang hoạt động" : "Đã khóa"}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="form-card admin-panel">
+            <div className="admin-panel-heading">
+              <div>
+                <span className="eyebrow">NỘI DUNG</span>
+                <h2>Kiểm duyệt tin đăng</h2>
+              </div>
+              <span>{listings.length} tin đăng</span>
+            </div>
+            <div className="admin-table-wrap">
+              <table className="admin-table">
+                <thead>
+                  <tr>
+                    <th>Món đồ</th>
+                    <th>Người đăng</th>
+                    <th>Khu vực</th>
+                    <th>Giá trị ước tính</th>
+                    <th>Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {listings.map((item) => (
+                    <tr key={item.itemId}>
+                      <td>
+                        <strong>{item.title}</strong>
+                        <small>ID #{item.itemId}</small>
+                      </td>
+                      <td>Thành viên #{item.userId}</td>
+                      <td>
+                        {[item.district, item.city]
+                          .filter(Boolean)
+                          .join(", ") || "—"}
+                      </td>
+                      <td>{formatMoney(item.estimatedValue)}</td>
+                      <td>
+                        <select
+                          aria-label={`Trạng thái tin đăng ${item.title}`}
+                          value={item.status}
+                          disabled={["TRADING", "EXCHANGED"].includes(
+                            item.status,
+                          )}
+                          onChange={(event) =>
+                            updateListing(item.itemId, event.target.value)
+                          }
+                        >
+                          <option value="PENDING_APPROVAL">Chờ duyệt</option>
+                          <option value="AVAILABLE">Đang hiển thị</option>
+                          <option value="HIDDEN">Đã ẩn</option>
+                          <option value="REJECTED">Từ chối</option>
+                          {["TRADING", "EXCHANGED"].includes(item.status) && (
+                            <option value={item.status}>{item.status}</option>
+                          )}
+                        </select>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
+    </main>
+  );
+}
+
+function App() {
+  const { loggedIn } = useSession();
+  const page = document.body.dataset.page;
+  useEffect(() => {
+    if (!loggedIn) return undefined;
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (!token) return undefined;
+    const client = new Client({
+      brokerURL: `${WS_BASE}/ws`,
+      connectHeaders: { Authorization: `Bearer ${token}` },
+      reconnectDelay: 5000,
+      onConnect: () =>
+        client.subscribe("/user/queue/matches", (frame) => {
+          const event = JSON.parse(frame.body);
+          window.dispatchEvent(
+            new CustomEvent("notificationreceived", { detail: event }),
+          );
+          if (event.conversationId && event.type !== "NEW_MESSAGE") {
+            const params = new URLSearchParams({
+              conversationId: String(event.conversationId),
+              dealId: String(event.dealId || ""),
+              partnerId: String(event.partnerId || ""),
+              partnerUsername: event.partnerUsername || "",
+              partnerName: event.partnerName || "",
+              offeredItemId: String(event.offeredItemId || ""),
+              targetItemId: String(event.targetItemId || ""),
+              myOfferTitle: event.offeredItemTitle || "",
+              targetItemTitle: event.targetItemTitle || "",
+            });
+            window.location.href = `${pageUrl("messages")}?${params.toString()}`;
+          } else if (event.type !== "NEW_MESSAGE") {
+            window.dispatchEvent(new Event("matchrequestchange"));
+          }
+        }),
+    });
+    client.activate();
+    return () => {
+      client.deactivate();
+    };
+  }, [loggedIn]);
+  let content;
+  if (page === "catalog") content = <CatalogPage />;
+  else if (page === "category") content = <CatalogPage categoryPage />;
+  else if (page === "product") content = <ProductPage />;
+  else if (page === "exchange-confirmation")
+    content = <ExchangeConfirmationPage />;
+  else if (page === "account") content = <AccountPage />;
+  else if (page === "post") content = <PostPage />;
+  else if (page === "matches") content = <MatchesPage />;
+  else if (page === "messages") content = <MessagesPage />;
+  else if (page === "profile") content = <ProfilePage />;
+  else if (page === "admin") content = <AdminDashboardPage />;
+  else
+    content = (
+      <main className="shell">
+        <div className="empty">Không tìm thấy trang.</div>
+      </main>
+    );
+  return (
+    <>
+      <Header />
+      {content}
+      <Footer />
+    </>
+  );
+}
+
+createRoot(document.getElementById("root")).render(<App />);

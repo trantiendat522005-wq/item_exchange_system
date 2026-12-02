@@ -1,0 +1,343 @@
+{
+  "planHash": "52c247fbfa8a02e3992ce537b2dec4356b24e6cacae4041aeb52237c3e044739",
+  "phase": "standalone",
+  "recordedAtUtc": "2026-11-22T18:41:57.0899783Z",
+  "retryCount": 0,
+  "resetBaseline": false,
+  "complete": true,
+  "result": {
+    "setupSucceeded": true,
+    "setupDurationMs": 0,
+    "setupFailureOutput": null,
+    "assertions": [
+      {
+        "name": "production-build",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E item-exchange-frontend@1.0.0 build\r\n\u003E vite build\r\n\r\n\u001B[36mvite v6.4.5 \u001B[32mbuilding for production...\u001B[36m\u001B[39m\r\ntransforming...\r\n\u001B[32m\u2713\u001B[39m 58 modules transformed.\r\nrendering chunks...\r\ncomputing gzip size...\r\n\u001B[2mdist/\u001B[22m\u001B[32massets/tradehub-BP7D1bx7.svg    \u001B[39m\u001B[1m\u001B[2m  0.48 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  0.27 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[32mindex.html                      \u001B[39m\u001B[1m\u001B[2m  0.51 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  0.33 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[32msrc/admin.html                  \u001B[39m\u001B[1m\u001B[2m  0.56 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  0.37 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[32msrc/category.html               \u001B[39m\u001B[1m\u001B[2m  0.56 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  0.37 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[32msrc/messages.html               \u001B[39m\u001B[1m\u001B[2m  0.56 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  0.37 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[32msrc/account.html                \u001B[39m\u001B[1m\u001B[2m  0.57 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  0.37 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[32msrc/product.html                \u001B[39m\u001B[1m\u001B[2m  0.57 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  0.37 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[32msrc/post-item.html              \u001B[39m\u001B[1m\u001B[2m  0.57 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  0.38 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[32msrc/profile.html                \u001B[39m\u001B[1m\u001B[2m  0.57 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  0.36 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[32msrc/matches.html                \u001B[39m\u001B[1m\u001B[2m  0.57 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  0.38 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[32msrc/index.html                  \u001B[39m\u001B[1m\u001B[2m  0.59 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  0.39 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[32msrc/exchange-confirmation.html  \u001B[39m\u001B[1m\u001B[2m  0.59 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  0.39 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[35massets/main-UVUvOZ5O.css        \u001B[39m\u001B[1m\u001B[2m 42.35 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  8.99 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[36massets/main-CgGhhwPa.js         \u001B[39m\u001B[1m\u001B[2m313.15 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip: 92.85 kB\u001B[22m\r\n\u001B[32m\u2713 built in 1.16s\u001B[39m\r\n",
+        "durationMs": 1839
+      },
+      {
+        "name": "home-page-200",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n\u003C!doctype html\u003E\r\n\u003Chtml lang=\u0022vi\u0022\u003E\r\n  \u003Chead\u003E\n    \u003Cscript type=\u0022module\u0022\u003Eimport { injectIntoGlobalHook } from \u0022/@react-refresh\u0022;\ninjectIntoGlobalHook(window);\nwindow.$RefreshReg$ = () =\u003E {};\nwindow.$RefreshSig$ = () =\u003E (type) =\u003E type;\u003C/script\u003E\n\n    \u003Cscript type=\u0022module\u0022 src=\u0022/@vite/client\u0022\u003E\u003C/script\u003E\n\r\n    \u003Cmeta charset=\u0022UTF-8\u0022\u003E\r\n    \u003Cmeta name=\u0022viewport\u0022 content=\u0022width=device-width, initial-scale=1.0\u0022\u003E\r\n    \u003Cmeta name=\u0022theme-color\u0022 content=\u0022#f6f7f2\u0022\u003E\r\n    \u003Clink rel=\u0022icon\u0022 type=\u0022image/svg\u002Bxml\u0022 href=\u0022./tradehub.svg\u0022\u003E\r\n    \u003Ctitle\u003ETradeHub \u2014 Trao m\u00F3n c\u0169, t\u00ECm ni\u1EC1m vui m\u1EDBi\u003C/title\u003E\r\n  \u003C/head\u003E\r\n  \u003Cbody data-page=\u0022catalog\u0022\u003E\r\n    \u003Cdiv id=\u0022root\u0022\u003E\u003C/div\u003E\r\n    \u003Cscript type=\u0022module\u0022 src=\u0022../main/main.jsx?t=1795372910040\u0022\u003E\u003C/script\u003E\r\n  \u003C/body\u003E\r\n\u003C/html\u003E\r\n",
+        "durationMs": 20
+      },
+      {
+        "name": "category-page-200",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n\u003C!doctype html\u003E\r\n\u003Chtml lang=\u0022vi\u0022\u003E\r\n  \u003Chead\u003E\n    \u003Cscript type=\u0022module\u0022\u003Eimport { injectIntoGlobalHook } from \u0022/@react-refresh\u0022;\ninjectIntoGlobalHook(window);\nwindow.$RefreshReg$ = () =\u003E {};\nwindow.$RefreshSig$ = () =\u003E (type) =\u003E type;\u003C/script\u003E\n\n    \u003Cscript type=\u0022module\u0022 src=\u0022/@vite/client\u0022\u003E\u003C/script\u003E\n\r\n    \u003Cmeta charset=\u0022UTF-8\u0022\u003E\r\n    \u003Cmeta name=\u0022viewport\u0022 content=\u0022width=device-width, initial-scale=1.0\u0022\u003E\r\n    \u003Cmeta name=\u0022theme-color\u0022 content=\u0022#f6f7f2\u0022\u003E\r\n    \u003Clink rel=\u0022icon\u0022 type=\u0022image/svg\u002Bxml\u0022 href=\u0022./tradehub.svg\u0022\u003E\r\n    \u003Ctitle\u003EDanh m\u1EE5c \u00B7 TradeHub\u003C/title\u003E\r\n  \u003C/head\u003E\r\n  \u003Cbody data-page=\u0022category\u0022\u003E\r\n    \u003Cdiv id=\u0022root\u0022\u003E\u003C/div\u003E\r\n    \u003Cscript type=\u0022module\u0022 src=\u0022../main/main.jsx?t=1795372910040\u0022\u003E\u003C/script\u003E\r\n  \u003C/body\u003E\r\n\u003C/html\u003E\r\n",
+        "durationMs": 11
+      },
+      {
+        "name": "product-page-200",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n\u003C!doctype html\u003E\r\n\u003Chtml lang=\u0022vi\u0022\u003E\r\n  \u003Chead\u003E\n    \u003Cscript type=\u0022module\u0022\u003Eimport { injectIntoGlobalHook } from \u0022/@react-refresh\u0022;\ninjectIntoGlobalHook(window);\nwindow.$RefreshReg$ = () =\u003E {};\nwindow.$RefreshSig$ = () =\u003E (type) =\u003E type;\u003C/script\u003E\n\n    \u003Cscript type=\u0022module\u0022 src=\u0022/@vite/client\u0022\u003E\u003C/script\u003E\n\r\n    \u003Cmeta charset=\u0022UTF-8\u0022\u003E\r\n    \u003Cmeta name=\u0022viewport\u0022 content=\u0022width=device-width, initial-scale=1.0\u0022\u003E\r\n    \u003Cmeta name=\u0022theme-color\u0022 content=\u0022#f6f7f2\u0022\u003E\r\n    \u003Clink rel=\u0022icon\u0022 type=\u0022image/svg\u002Bxml\u0022 href=\u0022./tradehub.svg\u0022\u003E\r\n    \u003Ctitle\u003ES\u1EA3n ph\u1EA9m \u00B7 TradeHub\u003C/title\u003E\r\n  \u003C/head\u003E\r\n  \u003Cbody data-page=\u0022product\u0022\u003E\r\n    \u003Cdiv id=\u0022root\u0022\u003E\u003C/div\u003E\r\n    \u003Cscript type=\u0022module\u0022 src=\u0022../main/main.jsx?t=1795372910040\u0022\u003E\u003C/script\u003E\r\n  \u003C/body\u003E\r\n\u003C/html\u003E\r\n",
+        "durationMs": 10
+      },
+      {
+        "name": "account-page-200",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n\u003C!doctype html\u003E\r\n\u003Chtml lang=\u0022vi\u0022\u003E\r\n  \u003Chead\u003E\n    \u003Cscript type=\u0022module\u0022\u003Eimport { injectIntoGlobalHook } from \u0022/@react-refresh\u0022;\ninjectIntoGlobalHook(window);\nwindow.$RefreshReg$ = () =\u003E {};\nwindow.$RefreshSig$ = () =\u003E (type) =\u003E type;\u003C/script\u003E\n\n    \u003Cscript type=\u0022module\u0022 src=\u0022/@vite/client\u0022\u003E\u003C/script\u003E\n\r\n    \u003Cmeta charset=\u0022UTF-8\u0022\u003E\r\n    \u003Cmeta name=\u0022viewport\u0022 content=\u0022width=device-width, initial-scale=1.0\u0022\u003E\r\n    \u003Cmeta name=\u0022theme-color\u0022 content=\u0022#f6f7f2\u0022\u003E\r\n    \u003Clink rel=\u0022icon\u0022 type=\u0022image/svg\u002Bxml\u0022 href=\u0022./tradehub.svg\u0022\u003E\r\n    \u003Ctitle\u003ET\u00E0i kho\u1EA3n \u00B7 TradeHub\u003C/title\u003E\r\n  \u003C/head\u003E\r\n  \u003Cbody data-page=\u0022account\u0022\u003E\r\n    \u003Cdiv id=\u0022root\u0022\u003E\u003C/div\u003E\r\n    \u003Cscript type=\u0022module\u0022 src=\u0022../main/main.jsx?t=1795372910040\u0022\u003E\u003C/script\u003E\r\n  \u003C/body\u003E\r\n\u003C/html\u003E\r\n",
+        "durationMs": 10
+      },
+      {
+        "name": "post-item-page-200",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n\u003C!doctype html\u003E\r\n\u003Chtml lang=\u0022vi\u0022\u003E\r\n  \u003Chead\u003E\n    \u003Cscript type=\u0022module\u0022\u003Eimport { injectIntoGlobalHook } from \u0022/@react-refresh\u0022;\ninjectIntoGlobalHook(window);\nwindow.$RefreshReg$ = () =\u003E {};\nwindow.$RefreshSig$ = () =\u003E (type) =\u003E type;\u003C/script\u003E\n\n    \u003Cscript type=\u0022module\u0022 src=\u0022/@vite/client\u0022\u003E\u003C/script\u003E\n\r\n    \u003Cmeta charset=\u0022UTF-8\u0022\u003E\r\n    \u003Cmeta name=\u0022viewport\u0022 content=\u0022width=device-width, initial-scale=1.0\u0022\u003E\r\n    \u003Cmeta name=\u0022theme-color\u0022 content=\u0022#f6f7f2\u0022\u003E\r\n    \u003Clink rel=\u0022icon\u0022 type=\u0022image/svg\u002Bxml\u0022 href=\u0022./tradehub.svg\u0022\u003E\r\n    \u003Ctitle\u003E\u0110\u0103ng m\u00F3n \u0111\u1ED3 \u00B7 TradeHub\u003C/title\u003E\r\n  \u003C/head\u003E\r\n  \u003Cbody data-page=\u0022post\u0022\u003E\r\n    \u003Cdiv id=\u0022root\u0022\u003E\u003C/div\u003E\r\n    \u003Cscript type=\u0022module\u0022 src=\u0022../main/main.jsx?t=1795372910040\u0022\u003E\u003C/script\u003E\r\n  \u003C/body\u003E\r\n\u003C/html\u003E\r\n",
+        "durationMs": 8
+      },
+      {
+        "name": "matching-page-200",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n\u003C!doctype html\u003E\r\n\u003Chtml lang=\u0022vi\u0022\u003E\r\n  \u003Chead\u003E\n    \u003Cscript type=\u0022module\u0022\u003Eimport { injectIntoGlobalHook } from \u0022/@react-refresh\u0022;\ninjectIntoGlobalHook(window);\nwindow.$RefreshReg$ = () =\u003E {};\nwindow.$RefreshSig$ = () =\u003E (type) =\u003E type;\u003C/script\u003E\n\n    \u003Cscript type=\u0022module\u0022 src=\u0022/@vite/client\u0022\u003E\u003C/script\u003E\n\r\n    \u003Cmeta charset=\u0022UTF-8\u0022\u003E\r\n    \u003Cmeta name=\u0022viewport\u0022 content=\u0022width=device-width, initial-scale=1.0\u0022\u003E\r\n    \u003Cmeta name=\u0022theme-color\u0022 content=\u0022#f6f7f2\u0022\u003E\r\n    \u003Clink rel=\u0022icon\u0022 type=\u0022image/svg\u002Bxml\u0022 href=\u0022./tradehub.svg\u0022\u003E\r\n    \u003Ctitle\u003ET\u00ECm m\u00F3n ph\u00F9 h\u1EE3p \u00B7 TradeHub\u003C/title\u003E\r\n  \u003C/head\u003E\r\n  \u003Cbody data-page=\u0022matches\u0022\u003E\r\n    \u003Cdiv id=\u0022root\u0022\u003E\u003C/div\u003E\r\n    \u003Cscript type=\u0022module\u0022 src=\u0022../main/main.jsx?t=1795372910040\u0022\u003E\u003C/script\u003E\r\n  \u003C/body\u003E\r\n\u003C/html\u003E\r\n",
+        "durationMs": 8
+      },
+      {
+        "name": "exchange-confirmation-page-200",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n\u003C!doctype html\u003E\r\n\u003Chtml lang=\u0022vi\u0022\u003E\r\n  \u003Chead\u003E\n    \u003Cscript type=\u0022module\u0022\u003Eimport { injectIntoGlobalHook } from \u0022/@react-refresh\u0022;\ninjectIntoGlobalHook(window);\nwindow.$RefreshReg$ = () =\u003E {};\nwindow.$RefreshSig$ = () =\u003E (type) =\u003E type;\u003C/script\u003E\n\n    \u003Cscript type=\u0022module\u0022 src=\u0022/@vite/client\u0022\u003E\u003C/script\u003E\n\r\n    \u003Cmeta charset=\u0022UTF-8\u0022\u003E\r\n    \u003Cmeta name=\u0022viewport\u0022 content=\u0022width=device-width, initial-scale=1.0\u0022\u003E\r\n    \u003Cmeta name=\u0022theme-color\u0022 content=\u0022#f6f7f2\u0022\u003E\r\n    \u003Clink rel=\u0022icon\u0022 type=\u0022image/svg\u002Bxml\u0022 href=\u0022./tradehub.svg\u0022\u003E\r\n    \u003Ctitle\u003EX\u00E1c nh\u1EADn trao \u0111\u1ED5i \u00B7 TradeHub\u003C/title\u003E\r\n  \u003C/head\u003E\r\n  \u003Cbody data-page=\u0022exchange-confirmation\u0022\u003E\r\n    \u003Cdiv id=\u0022root\u0022\u003E\u003C/div\u003E\r\n    \u003Cscript type=\u0022module\u0022 src=\u0022../main/main.jsx?t=1795372910040\u0022\u003E\u003C/script\u003E\r\n  \u003C/body\u003E\r\n\u003C/html\u003E\r\n",
+        "durationMs": 8
+      },
+      {
+        "name": "messages-page-200",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n\u003C!doctype html\u003E\r\n\u003Chtml lang=\u0022vi\u0022\u003E\r\n  \u003Chead\u003E\n    \u003Cscript type=\u0022module\u0022\u003Eimport { injectIntoGlobalHook } from \u0022/@react-refresh\u0022;\ninjectIntoGlobalHook(window);\nwindow.$RefreshReg$ = () =\u003E {};\nwindow.$RefreshSig$ = () =\u003E (type) =\u003E type;\u003C/script\u003E\n\n    \u003Cscript type=\u0022module\u0022 src=\u0022/@vite/client\u0022\u003E\u003C/script\u003E\n\r\n    \u003Cmeta charset=\u0022UTF-8\u0022\u003E\r\n    \u003Cmeta name=\u0022viewport\u0022 content=\u0022width=device-width, initial-scale=1.0\u0022\u003E\r\n    \u003Cmeta name=\u0022theme-color\u0022 content=\u0022#f6f7f2\u0022\u003E\r\n    \u003Clink rel=\u0022icon\u0022 type=\u0022image/svg\u002Bxml\u0022 href=\u0022./tradehub.svg\u0022\u003E\r\n    \u003Ctitle\u003ETin nh\u1EAFn \u00B7 TradeHub\u003C/title\u003E\r\n  \u003C/head\u003E\r\n  \u003Cbody data-page=\u0022messages\u0022\u003E\r\n    \u003Cdiv id=\u0022root\u0022\u003E\u003C/div\u003E\r\n    \u003Cscript type=\u0022module\u0022 src=\u0022../main/main.jsx?t=1795372910040\u0022\u003E\u003C/script\u003E\r\n  \u003C/body\u003E\r\n\u003C/html\u003E\r\n",
+        "durationMs": 10
+      },
+      {
+        "name": "profile-page-200",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n\u003C!doctype html\u003E\r\n\u003Chtml lang=\u0022vi\u0022\u003E\r\n  \u003Chead\u003E\n    \u003Cscript type=\u0022module\u0022\u003Eimport { injectIntoGlobalHook } from \u0022/@react-refresh\u0022;\ninjectIntoGlobalHook(window);\nwindow.$RefreshReg$ = () =\u003E {};\nwindow.$RefreshSig$ = () =\u003E (type) =\u003E type;\u003C/script\u003E\n\n    \u003Cscript type=\u0022module\u0022 src=\u0022/@vite/client\u0022\u003E\u003C/script\u003E\n\r\n    \u003Cmeta charset=\u0022UTF-8\u0022\u003E\r\n    \u003Cmeta name=\u0022viewport\u0022 content=\u0022width=device-width, initial-scale=1.0\u0022\u003E\r\n    \u003Cmeta name=\u0022theme-color\u0022 content=\u0022#f6f7f2\u0022\u003E\r\n    \u003Clink rel=\u0022icon\u0022 type=\u0022image/svg\u002Bxml\u0022 href=\u0022./tradehub.svg\u0022\u003E\r\n    \u003Ctitle\u003ETrang c\u00E1 nh\u00E2n \u00B7 TradeHub\u003C/title\u003E\r\n  \u003C/head\u003E\r\n  \u003Cbody data-page=\u0022profile\u0022\u003E\r\n    \u003Cdiv id=\u0022root\u0022\u003E\u003C/div\u003E\r\n    \u003Cscript type=\u0022module\u0022 src=\u0022../main/main.jsx?t=1795372910040\u0022\u003E\u003C/script\u003E\r\n  \u003C/body\u003E\r\n\u003C/html\u003E\r\n",
+        "durationMs": 9
+      },
+      {
+        "name": "admin-page-200",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n\u003C!doctype html\u003E\r\n\u003Chtml lang=\u0022vi\u0022\u003E\r\n  \u003Chead\u003E\n    \u003Cscript type=\u0022module\u0022\u003Eimport { injectIntoGlobalHook } from \u0022/@react-refresh\u0022;\ninjectIntoGlobalHook(window);\nwindow.$RefreshReg$ = () =\u003E {};\nwindow.$RefreshSig$ = () =\u003E (type) =\u003E type;\u003C/script\u003E\n\n    \u003Cscript type=\u0022module\u0022 src=\u0022/@vite/client\u0022\u003E\u003C/script\u003E\n\r\n    \u003Cmeta charset=\u0022UTF-8\u0022\u003E\r\n    \u003Cmeta name=\u0022viewport\u0022 content=\u0022width=device-width, initial-scale=1.0\u0022\u003E\r\n    \u003Cmeta name=\u0022theme-color\u0022 content=\u0022#f6f7f2\u0022\u003E\r\n    \u003Clink rel=\u0022icon\u0022 type=\u0022image/svg\u002Bxml\u0022 href=\u0022./tradehub.svg\u0022\u003E\r\n    \u003Ctitle\u003EQu\u1EA3n tr\u1ECB \u00B7 TradeHub\u003C/title\u003E\r\n  \u003C/head\u003E\r\n  \u003Cbody data-page=\u0022admin\u0022\u003E\r\n    \u003Cdiv id=\u0022root\u0022\u003E\u003C/div\u003E\r\n    \u003Cscript type=\u0022module\u0022 src=\u0022../main/main.jsx?t=1795372910040\u0022\u003E\u003C/script\u003E\r\n  \u003C/body\u003E\r\n\u003C/html\u003E\r\n",
+        "durationMs": 9
+      },
+      {
+        "name": "tests-pass",
+        "kind": "process",
+        "verificationMethod": "test-results",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E item-exchange-frontend@1.0.0 test\r\n\u003E vitest run\r\n\r\n\r\n\u001B[1m\u001B[46m RUN \u001B[49m\u001B[22m \u001B[36mv3.2.7 \u001B[39m\u001B[90mD:/CIty Tour/frontend\u001B[39m\r\n\r\n \u001B[32m\u2713\u001B[39m main/app.test.js \u001B[2m(\u001B[22m\u001B[2m5 tests\u001B[22m\u001B[2m)\u001B[22m\u001B[32m 4\u001B[2mms\u001B[22m\u001B[39m\r\n\r\n\u001B[2m Test Files \u001B[22m \u001B[1m\u001B[32m1 passed\u001B[39m\u001B[22m\u001B[90m (1)\u001B[39m\r\n\u001B[2m      Tests \u001B[22m \u001B[1m\u001B[32m5 passed\u001B[39m\u001B[22m\u001B[90m (5)\u001B[39m\r\n\u001B[2m   Start at \u001B[22m 01:41:56\r\n\u001B[2m   Duration \u001B[22m 605ms\u001B[2m (transform 52ms, setup 0ms, collect 79ms, tests 4ms, environment 0ms, prepare 193ms)\u001B[22m\r\n\r\n",
+        "durationMs": 1529,
+        "testResults": {
+          "testFramework": "vitest",
+          "runnerDetectedFrom": "package_json",
+          "testsTotal": 5,
+          "testsPassed": 5,
+          "testsFailed": 0,
+          "testsSkipped": 0,
+          "parseFailed": false
+        }
+      }
+    ],
+    "executions": [
+      {
+        "source": "production-build",
+        "resolvedExecutable": "D:\\npm.CMD",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "D:\\CIty Tour\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "home-page-200",
+        "resolvedExecutable": "D:\\npm.CMD",
+        "args": [
+          "run",
+          "dev",
+          "--",
+          "--host",
+          "127.0.0.1"
+        ],
+        "cwd": "D:\\CIty Tour\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "category-page-200",
+        "resolvedExecutable": "D:\\npm.CMD",
+        "args": [
+          "run",
+          "dev",
+          "--",
+          "--host",
+          "127.0.0.1"
+        ],
+        "cwd": "D:\\CIty Tour\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "product-page-200",
+        "resolvedExecutable": "D:\\npm.CMD",
+        "args": [
+          "run",
+          "dev",
+          "--",
+          "--host",
+          "127.0.0.1"
+        ],
+        "cwd": "D:\\CIty Tour\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "account-page-200",
+        "resolvedExecutable": "D:\\npm.CMD",
+        "args": [
+          "run",
+          "dev",
+          "--",
+          "--host",
+          "127.0.0.1"
+        ],
+        "cwd": "D:\\CIty Tour\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "post-item-page-200",
+        "resolvedExecutable": "D:\\npm.CMD",
+        "args": [
+          "run",
+          "dev",
+          "--",
+          "--host",
+          "127.0.0.1"
+        ],
+        "cwd": "D:\\CIty Tour\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "matching-page-200",
+        "resolvedExecutable": "D:\\npm.CMD",
+        "args": [
+          "run",
+          "dev",
+          "--",
+          "--host",
+          "127.0.0.1"
+        ],
+        "cwd": "D:\\CIty Tour\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "exchange-confirmation-page-200",
+        "resolvedExecutable": "D:\\npm.CMD",
+        "args": [
+          "run",
+          "dev",
+          "--",
+          "--host",
+          "127.0.0.1"
+        ],
+        "cwd": "D:\\CIty Tour\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "messages-page-200",
+        "resolvedExecutable": "D:\\npm.CMD",
+        "args": [
+          "run",
+          "dev",
+          "--",
+          "--host",
+          "127.0.0.1"
+        ],
+        "cwd": "D:\\CIty Tour\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "profile-page-200",
+        "resolvedExecutable": "D:\\npm.CMD",
+        "args": [
+          "run",
+          "dev",
+          "--",
+          "--host",
+          "127.0.0.1"
+        ],
+        "cwd": "D:\\CIty Tour\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "admin-page-200",
+        "resolvedExecutable": "D:\\npm.CMD",
+        "args": [
+          "run",
+          "dev",
+          "--",
+          "--host",
+          "127.0.0.1"
+        ],
+        "cwd": "D:\\CIty Tour\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "tests-pass",
+        "resolvedExecutable": "D:\\npm.CMD",
+        "args": [
+          "test"
+        ],
+        "cwd": "D:\\CIty Tour\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      }
+    ]
+  }
+}
