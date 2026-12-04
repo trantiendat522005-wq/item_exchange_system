@@ -7,6 +7,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 
 @Entity
@@ -33,16 +34,29 @@ public class ChatMessage {
     @Column(name = "message_type", length = 20)
     private String messageType = "TEXT";
 
-    @Column(name = "content", columnDefinition = "NVARCHAR(MAX)", nullable = false)
+    @Column(name = "content", columnDefinition = "TEXT", nullable = false)
     private String content;
 
     @Column(name = "is_read")
     private Boolean isRead = false;
 
-    @Column(name = "sent_at")
+    @Column(name = "sent_at", nullable = false)
     private LocalDateTime sentAt = LocalDateTime.now();
 
     public ChatMessage() {
+    }
+
+    @PrePersist
+    protected void onCreate() {
+        if (this.sentAt == null) {
+            this.sentAt = LocalDateTime.now();
+        }
+        if (this.isRead == null) {
+            this.isRead = false;
+        }
+        if (this.messageType == null) {
+            this.messageType = "TEXT";
+        }
     }
 
     public Long getMessageId() {

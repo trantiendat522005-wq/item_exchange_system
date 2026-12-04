@@ -8,6 +8,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
 @Entity
@@ -31,7 +33,7 @@ public class Item {
     @Column(nullable = false, unique = true, length = 220)
     private String slug;
 
-    @Column(nullable = false, columnDefinition = "NVARCHAR(MAX)")
+    @Column(nullable = false, columnDefinition = "TEXT")
     private String description;
 
     @Column(length = 100)
@@ -43,7 +45,7 @@ public class Item {
     @Column(name = "estimated_value", nullable = false)
     private BigDecimal estimatedValue = BigDecimal.ZERO;
 
-    @Column(name = "exchange_preference", columnDefinition = "NVARCHAR(MAX)")
+    @Column(name = "exchange_preference", columnDefinition = "TEXT")
     // Mô tả loại món hoặc đặc điểm người bán mong muốn đổi lấy.
     private String exchangePreference;
 
@@ -69,13 +71,44 @@ public class Item {
     @Column(length = 25, nullable = false)
     private String status = "AVAILABLE";
 
-    @Column(name = "created_at", updatable = false)
+    @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
     @Column(name = "updated_at")
     private LocalDateTime updatedAt = LocalDateTime.now();
 
     public Item() {}
+
+    @PrePersist
+    protected void onCreate() {
+        LocalDateTime now = LocalDateTime.now();
+        if (this.createdAt == null) {
+            this.createdAt = now;
+        }
+        if (this.updatedAt == null) {
+            this.updatedAt = now;
+        }
+        if (this.conditionStatus == null) {
+            this.conditionStatus = "USED_GOOD";
+        }
+        if (this.estimatedValue == null) {
+            this.estimatedValue = BigDecimal.ZERO;
+        }
+        if (this.tradeMethod == null) {
+            this.tradeMethod = "BOTH";
+        }
+        if (this.viewCount == null) {
+            this.viewCount = 0;
+        }
+        if (this.status == null) {
+            this.status = "AVAILABLE";
+        }
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        this.updatedAt = LocalDateTime.now();
+    }
 
     // Getters and Setters thủ công đầy đủ
     public Long getItemId() { return itemId; }
