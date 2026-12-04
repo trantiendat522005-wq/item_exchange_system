@@ -1,11 +1,14 @@
 package com.nhomcu.exchange.backend.modules.user.service;
 
+import java.io.UnsupportedEncodingException;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
+
 import jakarta.mail.MessagingException;
 
 @Service
@@ -68,8 +71,8 @@ public class PasswordResetEmailService {
         try {
             var mimeMessage = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true, "UTF-8");
-            helper.setFrom(fromAddress, fromName);
-            helper.setTo(email);
+            helper.setFrom(fromAddress.trim(), fromName);
+            helper.setTo(email.trim());
             helper.setSubject("TradeHub - Đặt lại mật khẩu");
             helper.setText("""
                 Xin chào,
@@ -84,9 +87,9 @@ public class PasswordResetEmailService {
                 Nếu bạn không yêu cầu, vui lòng bỏ qua email này.
                 """.formatted(token), false);
             mailSender.send(mimeMessage);
-            log.info("Đã gửi mã đặt lại mật khẩu tới {}", maskEmail(email));
-        } catch (MessagingException | java.io.UnsupportedEncodingException | RuntimeException exception) {
-            log.error("Không thể gửi email đặt lại mật khẩu tới {}", maskEmail(email), exception);
+            log.info("Đã gửi mã đặt lại mật khẩu qua SMTP tới {}", maskEmail(email));
+        } catch (MessagingException | UnsupportedEncodingException | RuntimeException exception) {
+            log.error("Không thể gửi email đặt lại mật khẩu qua SMTP tới {}", maskEmail(email), exception);
             throw new DeliveryException();
         }
     }
