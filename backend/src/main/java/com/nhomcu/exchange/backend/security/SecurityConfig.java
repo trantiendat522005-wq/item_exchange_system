@@ -1,7 +1,12 @@
 package com.nhomcu.exchange.backend.security;
 
+import java.util.Arrays;
+import java.util.List;
+
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -15,8 +20,6 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import java.util.List;
-
 import jakarta.servlet.DispatcherType;
 
 @Configuration
@@ -24,6 +27,9 @@ import jakarta.servlet.DispatcherType;
 public class SecurityConfig {
 
     private final JwtTokenFilter jwtTokenFilter;
+
+    @Value("${app.cors.allowed-origins:http://localhost:5173,http://127.0.0.1:5173}")
+    private String allowedOrigins;
 
     public SecurityConfig(JwtTokenFilter jwtTokenFilter) {
         this.jwtTokenFilter = jwtTokenFilter;
@@ -40,36 +46,36 @@ public class SecurityConfig {
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             // Vô hiệu hóa CSRF cho REST API
             .csrf(csrf -> csrf.disable())
-            
+
             // Phân quyền đường dẫn
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**").permitAll()
+                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers("/ws", "/ws/**").permitAll()
                 .requestMatchers(
-                    org.springframework.http.HttpMethod.POST,
+                    HttpMethod.POST,
                     "/api/auth/login",
                     "/api/auth/register",
                     "/api/auth/forgot-password",
                     "/api/auth/reset-password"
                 ).permitAll()
                 .requestMatchers("/api/auth/**").permitAll() // Cho phép tự do gọi Đăng ký, Đăng nhập
-                .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/items/mine").authenticated()
-                .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/items/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/items/mine").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/items/**").permitAll()
                 .requestMatchers(
-                    org.springframework.http.HttpMethod.GET,
+                    HttpMethod.GET,
                     "/api/categories",
                     "/api/categories/**"
                 ).permitAll()
-                .requestMatchers(org.springframework.http.HttpMethod.GET, "/uploads/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers("/api/users/**").authenticated()
                 .requestMatchers("/api/matching/**").authenticated()
                 .requestMatchers("/api/deals/**", "/api/notifications/**").authenticated()
                 .requestMatchers("/api/items/**").authenticated()
-                .anyRequest().authenticated()               // Các API khác bắt buộc phải có Token hợp lệ
+                .anyRequest().authenticated() // Các API khác bắt buộc phải có Token hợp lệ
             )
-            
+
             // Không sử dụng Session (Stateless) vì dùng JWT
             .sessionManagement(session -> session
                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
@@ -90,7 +96,7 @@ public class SecurityConfig {
                     );
                 })
             )
-            
+
             // Thêm JwtTokenFilter chạy trước bộ lọc đăng nhập mặc định
             .addFilterBefore(jwtTokenFilter, UsernamePasswordAuthenticationFilter.class);
 
@@ -99,11 +105,20 @@ public class SecurityConfig {
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
+        List<String> origins = Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isBlank())
+                .map(s -> s.endsWith("/") ? s.substring(0, s.length() - 1) : s)
+                .distinct()
+                .toList();
+
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(List.of("http://localhost:5173", "http://127.0.0.1:5173"));
+        configuration.setAllowedOriginPatterns(origins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
-        configuration.setExposedHeaders(List.of("*"));
+        configuration.setExposedHeaders(List.of("Authorization", "Content-Disposition"));
+        configuration.setAllowCredentials(true);
+        configuration.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
