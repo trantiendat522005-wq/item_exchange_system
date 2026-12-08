@@ -1,8 +1,8 @@
 package com.nhomcu.exchange.backend.modules.user.service;
 
-import java.util.Optional;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -11,12 +11,12 @@ import org.springframework.transaction.annotation.Transactional;
 import com.nhomcu.exchange.backend.modules.user.dto.LoginRequest;
 import com.nhomcu.exchange.backend.modules.user.dto.RegisterRequest;
 import com.nhomcu.exchange.backend.modules.user.dto.ResetPasswordRequest;
+import com.nhomcu.exchange.backend.modules.user.model.PasswordResetCode;
 import com.nhomcu.exchange.backend.modules.user.model.Role;
 import com.nhomcu.exchange.backend.modules.user.model.User;
-import com.nhomcu.exchange.backend.modules.user.repository.RoleRepository;
 import com.nhomcu.exchange.backend.modules.user.repository.PasswordResetCodeRepository;
+import com.nhomcu.exchange.backend.modules.user.repository.RoleRepository;
 import com.nhomcu.exchange.backend.modules.user.repository.UserRepository;
-import com.nhomcu.exchange.backend.modules.user.model.PasswordResetCode;
 import com.nhomcu.exchange.backend.security.JwtTokenUtils;
 
 @Service

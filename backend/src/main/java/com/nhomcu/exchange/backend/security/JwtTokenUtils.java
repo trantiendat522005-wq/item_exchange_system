@@ -22,7 +22,7 @@ public class JwtTokenUtils {
     private final String JWT_SECRET_KEY = "knd-exchange-system-secure-secret-key-2026-very-long-string-for-security";
     
     // Thời gian sống của Token: 24 giờ (tính bằng mili-giây)
-    private final long JWT_EXPIRATION_TIME = 86400000L;
+    private final long JWT_EXPIRATION_TIME = 30L * 24 * 60 * 60 * 1000;
 
     /**
      * Chuyển đổi chuỗi khóa bí mật thành đối tượng Key mã hóa chuẩn HMAC-SHA.

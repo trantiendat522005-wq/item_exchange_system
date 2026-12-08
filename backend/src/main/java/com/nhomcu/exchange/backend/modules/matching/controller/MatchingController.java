@@ -4,27 +4,26 @@ import java.util.List;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.CrossOrigin;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.nhomcu.exchange.backend.common.ApiResponse;
 import com.nhomcu.exchange.backend.modules.item.model.Item;
+import com.nhomcu.exchange.backend.modules.matching.dto.CreateMatchRequest;
 import com.nhomcu.exchange.backend.modules.matching.dto.MatchCandidateResponse;
 import com.nhomcu.exchange.backend.modules.matching.dto.MatchResultResponse;
 import com.nhomcu.exchange.backend.modules.matching.dto.MatchSwipeRequest;
-import com.nhomcu.exchange.backend.modules.matching.dto.CreateMatchRequest;
 import com.nhomcu.exchange.backend.modules.matching.dto.MatchingQueryRequest;
 import com.nhomcu.exchange.backend.modules.matching.dto.MatchingRequest;
 import com.nhomcu.exchange.backend.modules.matching.dto.MatchingResponse;
+import com.nhomcu.exchange.backend.modules.matching.model.PersistentMatchRequest;
 import com.nhomcu.exchange.backend.modules.matching.service.IMatchingService;
 import com.nhomcu.exchange.backend.modules.matching.service.MatchRequestService;
-import com.nhomcu.exchange.backend.modules.matching.model.PersistentMatchRequest;
 import com.nhomcu.exchange.backend.modules.user.model.User;
 import com.nhomcu.exchange.backend.modules.user.repository.UserRepository;
 
@@ -32,7 +31,7 @@ import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/matching")
-@CrossOrigin(origins = "*") // [THÊM] Cho phép gọi từ frontend
+
 public class MatchingController {
 
     private final IMatchingService matchingService;

@@ -1,7 +1,6 @@
 package com.nhomcu.exchange.backend.modules.user.controller;
 
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -12,8 +11,8 @@ import com.nhomcu.exchange.backend.modules.user.dto.ForgotPasswordRequest;
 import com.nhomcu.exchange.backend.modules.user.dto.LoginRequest;
 import com.nhomcu.exchange.backend.modules.user.dto.RegisterRequest;
 import com.nhomcu.exchange.backend.modules.user.dto.ResetPasswordRequest;
-import com.nhomcu.exchange.backend.modules.user.service.UserService;
 import com.nhomcu.exchange.backend.modules.user.service.PasswordResetEmailService;
+import com.nhomcu.exchange.backend.modules.user.service.UserService;
 
 import jakarta.validation.Valid;
 
@@ -22,7 +21,7 @@ import jakarta.validation.Valid;
  */
 @RestController
 @RequestMapping("/api/auth")
-@CrossOrigin(origins = "*") // Cho phép Frontend (ReactJS) gọi API thoải mái không bị chặn CORS
+
 public class AuthController {
 
     private final UserService userService;

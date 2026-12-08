@@ -4,24 +4,23 @@ import java.util.List;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.nhomcu.exchange.backend.common.ApiResponse;
 import com.nhomcu.exchange.backend.modules.item.dto.ItemRequest;
 import com.nhomcu.exchange.backend.modules.item.model.Item;
-import com.nhomcu.exchange.backend.modules.item.service.ItemService;
-import com.nhomcu.exchange.backend.modules.item.service.ItemImageService;
 import com.nhomcu.exchange.backend.modules.item.model.ItemImage;
+import com.nhomcu.exchange.backend.modules.item.service.ItemImageService;
+import com.nhomcu.exchange.backend.modules.item.service.ItemService;
 import com.nhomcu.exchange.backend.modules.user.model.User;
 import com.nhomcu.exchange.backend.modules.user.repository.UserRepository;
 
@@ -29,7 +28,7 @@ import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/items")
-@CrossOrigin(origins = "*")
+
 public class ItemController {
 
     private final ItemService itemService;
