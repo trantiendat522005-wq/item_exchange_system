@@ -1,6 +1,7 @@
-export const API_BASE =
+export const API_BASE = (
   import.meta.env.VITE_API_BASE_URL ??
-  (import.meta.env.DEV ? "" : "http://localhost:8080");
+  (import.meta.env.DEV ? "" : "http://localhost:8080")
+).replace(/\/+$/, "");
 export const WS_BASE = API_BASE
   ? API_BASE.replace(/^http/, "ws")
   : `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}`;
@@ -100,12 +101,22 @@ export function profileInitial(profile) {
   return [...username][0]?.toLocaleUpperCase("vi") || "👤";
 }
 
-// Kiểm tra và chỉ trả về đường dẫn avatar hợp lệ do máy chủ cung cấp.
+// Kiểm tra và trả về đường dẫn avatar hợp lệ (Cloudinary hoặc /uploads cũ).
 export function profileAvatarUrl(profile) {
   const avatarUrl = String(profile?.avatarUrl ?? "").trim();
-  return /^\/uploads\/\d+\/avatar-[\w-]+\.(?:jpe?g|png|webp)$/i.test(avatarUrl)
-    ? avatarUrl
-    : "";
+  if (!avatarUrl) return "";
+
+  // Chấp nhận ảnh lưu trên Cloudinary
+  if (/^https:\/\/res\.cloudinary\.com\/[^\s"'<>]+$/i.test(avatarUrl)) {
+    return avatarUrl;
+  }
+
+  // Giữ tương thích với ảnh cũ trong thư mục /uploads
+  if (/^\/uploads\/\d+\/avatar-[\w-]+\.(?:jpe?g|png|webp)$/i.test(avatarUrl)) {
+    return assetUrl(avatarUrl);
+  }
+
+  return "";
 }
 
 // Ưu tiên tên đầy đủ, sau đó dùng tên đăng nhập làm tên hiển thị.
@@ -174,11 +185,12 @@ export function categoriesFromItems(items, databaseCategories = []) {
   }));
 }
 
-// Chuẩn hóa URL tài nguyên để trỏ tới API hoặc giữ nguyên URL ngoài.
+// Chuẩn hóa URL tài nguyên để trỏ tới API hoặc giữ nguyên URL ngoài (Cloudinary, data, blob).
 export function assetUrl(url) {
-  if (!url) return "";
-  if (/^(https?:|data:|blob:)/i.test(url)) return url;
-  return `${API_BASE}${url.startsWith("/") ? url : `/${url}`}`;
+  const cleaned = String(url ?? "").trim();
+  if (!cleaned) return "";
+  if (/^(https?:\/\/|data:|blob:)/i.test(cleaned)) return cleaned;
+  return `${API_BASE}${cleaned.startsWith("/") ? cleaned : `/${cleaned}`}`;
 }
 
 // Lưu hồ sơ đăng nhập và phát tín hiệu để giao diện đồng bộ.
@@ -266,10 +278,18 @@ export function formValues(form) {
 }
 
 async function fetchWithRetry(url, options = {}, retries = 2, delayMs = 2500) {
+  const method = (options.method || "GET").toUpperCase();
+
   for (let i = 0; i <= retries; i++) {
     try {
       const response = await fetch(url, options);
-      if ((response.status === 502 || response.status === 503) && i < retries) {
+      // 502/504 thường do Render đang cold-start hoặc restart; 503 chỉ retry với GET
+      const shouldRetry =
+        response.status === 502 ||
+        response.status === 504 ||
+        (response.status === 503 && method === "GET");
+
+      if (shouldRetry && i < retries) {
         await new Promise((r) => setTimeout(r, delayMs));
         continue;
       }
@@ -279,4 +299,76 @@ async function fetchWithRetry(url, options = {}, retries = 2, delayMs = 2500) {
       await new Promise((r) => setTimeout(r, delayMs));
     }
   }
+}
+
+// Gọi API chung: thêm token, phân tích phản hồi và phát hiện phiên hết hạn.
+export async function request(path, options = {}) {
+  const headers = new Headers(options.headers || {});
+  if (
+    options.body &&
+    !(options.body instanceof FormData) &&
+    !headers.has("Content-Type")
+  ) {
+    headers.set("Content-Type", "application/json");
+  }
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+
+  let response;
+  try {
+    response = await fetchWithRetry(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new Error(
+      import.meta.env.DEV
+        ? "Không kết nối được backend tại localhost:8080. Hãy kiểm tra backend đang chạy."
+        : "Không kết nối được máy chủ. Hệ thống có thể đang khởi động lại, vui lòng thử lại sau vài giây.",
+    );
+  }
+
+  const text = await response.text();
+  let payload;
+  try {
+    payload = text ? JSON.parse(text) : null;
+  } catch {
+    payload = text;
+  }
+  if (!response.ok) {
+    const shouldValidateSession =
+      response.status === 401 && token && !path.startsWith("/api/auth/");
+    let sessionInvalid = shouldValidateSession && path === "/api/users/me";
+    let sessionValid = false;
+    if (shouldValidateSession && !sessionInvalid) {
+      try {
+        const validationResponse = await fetch(`${API_BASE}/api/users/me`, {
+          headers: new Headers({ Authorization: `Bearer ${token}` }),
+        });
+        sessionInvalid = validationResponse.status === 401;
+        sessionValid = validationResponse.ok;
+      } catch {
+        sessionValid = false;
+      }
+    }
+
+    const error = new Error(
+      sessionInvalid
+        ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+        : sessionValid
+          ? `Không gửi được yêu cầu (${response.status}). Phiên đăng nhập vẫn còn.`
+          : payload && typeof payload === "object"
+            ? payload.message ||
+              payload.error ||
+              `Yêu cầu thất bại (${response.status})`
+            : `Yêu cầu thất bại (${response.status})`,
+    );
+    error.status = response.status;
+    if (sessionInvalid) {
+      clearSession();
+      window.dispatchEvent(new Event("authchange"));
+    }
+    throw error;
+  }
+  return payload;
 }

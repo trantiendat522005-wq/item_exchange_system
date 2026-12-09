@@ -37,87 +37,28 @@ const ownerIdStorageKey = (username) =>
 const favoritesStorageKey = (username) =>
   `doi-do-favorites:${encodeURIComponent(username)}`;
 const exchangeConfirmationStorageKey = "doi-do-exchange-confirmation";
-const productImageDatabase = "item-exchange-local-media";
-const productImageStore = "product-images";
 
-// Mở hoặc khởi tạo IndexedDB dùng để lưu ảnh sản phẩm trên trình duyệt.
-function openProductImageDatabase() {
-  return new Promise((resolve, reject) => {
-    if (!("indexedDB" in window)) {
-      reject(new Error("Trình duyệt không hỗ trợ lưu ảnh sản phẩm."));
-      return;
-    }
-    const request = indexedDB.open(productImageDatabase, 1);
-    request.onupgradeneeded = () => {
-      if (!request.result.objectStoreNames.contains(productImageStore)) {
-        request.result.createObjectStore(productImageStore);
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () =>
-      reject(request.error || new Error("Không mở được kho ảnh sản phẩm."));
-  });
+// Lấy URL ảnh đại diện của món đồ và chuẩn hóa qua assetUrl.
+function itemImageUrl(item) {
+  const raw =
+    item?.imageUrl ||
+    item?.image_url ||
+    item?.thumbnailUrl ||
+    item?.images?.[0]?.imageUrl ||
+    "";
+  return assetUrl(raw);
 }
 
-// Lưu blob ảnh của một món đồ theo mã sản phẩm.
-function saveProductImage(itemId, imageFile) {
-  return openProductImageDatabase().then(
-    (database) =>
-      new Promise((resolve, reject) => {
-        const transaction = database.transaction(
-          productImageStore,
-          "readwrite",
-        );
-        transaction
-          .objectStore(productImageStore)
-          .put(imageFile, String(itemId));
-        transaction.oncomplete = () => {
-          database.close();
-          resolve();
-        };
-        transaction.onerror = () => {
-          database.close();
-          reject(
-            transaction.error || new Error("Không lưu được ảnh sản phẩm."),
-          );
-        };
-        transaction.onabort = () => {
-          database.close();
-          reject(transaction.error || new Error("Lưu ảnh sản phẩm đã bị hủy."));
-        };
-      }),
-  );
-}
+// Hiển thị avatar và tự fallback về chữ cái đầu nếu ảnh cũ bị lỗi.
+function AvatarImage({ src, alt = "", fallback }) {
+  const [failed, setFailed] = useState(false);
 
-// Đọc blob ảnh nội bộ theo mã sản phẩm để hiển thị hoặc fallback.
-function loadProductImage(itemId) {
-  return openProductImageDatabase().then(
-    (database) =>
-      new Promise((resolve, reject) => {
-        const transaction = database.transaction(productImageStore, "readonly");
-        const request = transaction
-          .objectStore(productImageStore)
-          .get(String(itemId));
-        let image = null;
-        request.onsuccess = () => {
-          image = request.result || null;
-        };
-        transaction.oncomplete = () => {
-          database.close();
-          resolve(image);
-        };
-        transaction.onerror = () => {
-          database.close();
-          reject(
-            transaction.error || new Error("Không đọc được ảnh sản phẩm."),
-          );
-        };
-        transaction.onabort = () => {
-          database.close();
-          reject(transaction.error || new Error("Đọc ảnh sản phẩm đã bị hủy."));
-        };
-      }),
-  );
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  if (!src || failed) return fallback;
+  return <img src={src} alt={alt} onError={() => setFailed(true)} />;
 }
 
 // Đọc tên người dùng hiện tại từ hồ sơ đã lưu an toàn.
@@ -411,9 +352,12 @@ function Header() {
   async function openNotification(notification) {
     if (!notification.isRead) {
       try {
-        await request(`/api/notifications/${notification.notificationId}/read`, {
-          method: "POST",
-        });
+        await request(
+          `/api/notifications/${notification.notificationId}/read`,
+          {
+            method: "POST",
+          },
+        );
         setNotifications((current) =>
           current.map((item) =>
             item.notificationId === notification.notificationId
@@ -427,7 +371,10 @@ function Header() {
         return;
       }
     }
-    if (notification.type === "NEW_MESSAGE" && notification.referenceId != null) {
+    if (
+      notification.type === "NEW_MESSAGE" &&
+      notification.referenceId != null
+    ) {
       setNotificationMenuOpen(false);
       const params = new URLSearchParams({
         conversationId: String(notification.referenceId),
@@ -632,9 +579,9 @@ function Header() {
                             <span>{notification.content}</span>
                             <time>
                               {notification.createdAt
-                                ? new Date(notification.createdAt).toLocaleString(
-                                    "vi-VN",
-                                  )
+                                ? new Date(
+                                    notification.createdAt,
+                                  ).toLocaleString("vi-VN")
                                 : ""}
                             </time>
                           </button>
@@ -659,11 +606,10 @@ function Header() {
                   onClick={() => setProfileMenuOpen((open) => !open)}
                 >
                   <span className="header-avatar">
-                    {profileAvatarUrl(profile) ? (
-                      <img src={assetUrl(profileAvatarUrl(profile))} alt="" />
-                    ) : (
-                      profileInitial(profile)
-                    )}
+                    <AvatarImage
+                      src={assetUrl(profileAvatarUrl(profile))}
+                      fallback={profileInitial(profile)}
+                    />
                   </span>
                   <span>{profileDisplayName(profile)}</span>
                   <span className="profile-menu-chevron" aria-hidden="true">
@@ -729,10 +675,10 @@ function Header() {
           )}
         </div>
       </div>
-    <ToastNotice
-      key={notificationToast?.id || "no-notification"}
-      message={notificationToast?.message || ""}
-    />
+      <ToastNotice
+        key={notificationToast?.id || "no-notification"}
+        message={notificationToast?.message || ""}
+      />
     </header>
   );
 }
@@ -827,52 +773,20 @@ function FavoriteButton({ itemId }) {
   );
 }
 
-// Tải ảnh trực tiếp hoặc ảnh nội bộ, đồng thời fallback sang emoji khi lỗi.
-function CardImage({ item }) {
-  const [imageUrl, setImageUrl] = useState("");
+// Hiển thị ảnh sản phẩm từ Cloudinary/server, fallback sang emoji khi chưa có hoặc ảnh lỗi.
+function CardImage({ item, className = "" }) {
+  const src = itemImageUrl(item);
   const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
-    let active = true;
-    let objectUrl = "";
-    setImageUrl("");
     setImgFailed(false);
+  }, [src]);
 
-    const directUrl =
-      item?.imageUrl || item?.image_url || item?.thumbnailUrl || "";
-    if (directUrl) {
-      setImageUrl(directUrl);
-      return () => {
-        active = false;
-      };
-    }
-
-    if (!item?.itemId) {
-      return () => {
-        active = false;
-      };
-    }
-
-    loadProductImage(item.itemId)
-      .then((blob) => {
-        if (!active || !blob) return;
-        objectUrl = URL.createObjectURL(blob);
-        setImageUrl(objectUrl);
-      })
-      .catch(() => {
-        // Bỏ qua lỗi đọc ảnh local để fallback về emoji
-      });
-
-    return () => {
-      active = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [item?.itemId, item?.imageUrl, item?.image_url, item?.thumbnailUrl]);
-
-  if (imageUrl && !imgFailed) {
+  if (src && !imgFailed) {
     return (
       <img
-        src={imageUrl}
+        className={className || undefined}
+        src={src}
         alt={item?.title || "Hình ảnh sản phẩm"}
         loading="lazy"
         onError={() => setImgFailed(true)}
@@ -880,7 +794,7 @@ function CardImage({ item }) {
     );
   }
 
-  return <span>{itemEmoji(item)}</span>;
+  return <span aria-hidden="true">{itemEmoji(item)}</span>;
 }
 
 // Hiển thị tóm tắt một món đồ trong danh sách, kèm trạng thái và thao tác tùy chọn.
@@ -909,7 +823,9 @@ function ItemCard({ item, categories = [], status, action }) {
           <span className="item-value">{formatMoney(item.estimatedValue)}</span>
         </div>
         {status && status !== "AVAILABLE" ? (
-          <span className="item-open">Trạng thái: {itemStatusLabel(status)}</span>
+          <span className="item-open">
+            Trạng thái: {itemStatusLabel(status)}
+          </span>
         ) : (
           <a
             className="item-open"
@@ -1230,8 +1146,7 @@ function ProductPage() {
   const [item, setItem] = useState(null);
   const [categories, setCategories] = useState([]);
   const [message, setMessage] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
-  const [imageError, setImageError] = useState("");
+
   useEffect(() => {
     let active = true;
     if (!id) {
@@ -1271,26 +1186,7 @@ function ProductPage() {
       active = false;
     };
   }, [id]);
-  useEffect(() => {
-    if (!item?.itemId) return undefined;
-    let active = true;
-    let objectUrl = "";
-    setImageUrl("");
-    setImageError("");
-    loadProductImage(item.itemId)
-      .then((image) => {
-        if (!active || !image) return;
-        objectUrl = URL.createObjectURL(image);
-        setImageUrl(objectUrl);
-      })
-      .catch((error) => {
-        if (active) setImageError(error.message);
-      });
-    return () => {
-      active = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [item?.itemId]);
+
   const categoryName =
     categories.find(
       (category) => Number(category.categoryId) === Number(item?.categoryId),
@@ -1303,16 +1199,11 @@ function ProductPage() {
         </a>
       </p>
       {message && <Notice message={message} error />}
-      {imageError && <Notice message={imageError} error />}
       {!item && !message && <ProductSkeleton />}
       {item && (
         <article className="product-detail form-card">
           <div className="product-detail-visual">
-            {imageUrl ? (
-              <img className="product-photo" src={imageUrl} alt={item.title} />
-            ) : (
-              <span aria-hidden="true">{itemEmoji(item)}</span>
-            )}
+            <CardImage item={item} className="product-photo" />
           </div>
           <div>
             <div className="eyebrow">{categoryName}</div>
@@ -1872,6 +1763,8 @@ function PostPage() {
   const [postedItemId, setPostedItemId] = useState("");
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const previewSrc = imagePreview || itemImageUrl(editingItem);
   useEffect(() => {
     if (!imageFile) {
       setImagePreview("");
@@ -1943,9 +1836,10 @@ function PostPage() {
   function chooseImage(event) {
     const file = event.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
+    const allowedTypes = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+    if (!allowedTypes.includes(file.type)) {
       setImageFile(null);
-      setMessage("Vui lòng chọn tệp hình ảnh.");
+      setMessage("Chỉ chấp nhận ảnh JPEG, PNG, GIF hoặc WebP.");
       setIsError(true);
       event.target.value = "";
       return;
@@ -1964,6 +1858,8 @@ function PostPage() {
   // Tạo hoặc cập nhật món đồ kèm ảnh theo dữ liệu form.
   async function submit(event) {
     event.preventDefault();
+    if (isSubmitting) return;
+    setIsSubmitting(true);
     setPostedItemId("");
     setMessage("");
     setIsError(false);
@@ -1992,7 +1888,7 @@ function PostPage() {
           String(result.data.userId),
         );
       }
-      const createdItemId = result?.data?.itemId;
+      const createdItemId = result?.data?.itemId ?? editingItemId;
       setPostedItemId(createdItemId != null ? String(createdItemId) : "");
       setMessage(
         editingItemId
@@ -2024,6 +1920,8 @@ function PostPage() {
       setPostedItemId("");
       setMessage(error.message);
       setIsError(true);
+    } finally {
+      setIsSubmitting(false);
     }
   }
   return (
@@ -2063,10 +1961,10 @@ function PostPage() {
             <div className="field full">
               <span className="field-label">Ảnh thực tế sản phẩm</span>
               <div className="image-picker">
-                {imagePreview ? (
+                {previewSrc ? (
                   <img
                     className="image-preview"
-                    src={imagePreview}
+                    src={previewSrc}
                     alt="Ảnh sản phẩm xem trước"
                   />
                 ) : (
@@ -2083,7 +1981,7 @@ function PostPage() {
                     id="itemImage"
                     className="image-file-input"
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/gif,image/webp"
                     onClick={() => {
                       setMessage("");
                       setIsError(false);
@@ -2249,9 +2147,15 @@ function PostPage() {
             <button
               className="primary-btn"
               type="submit"
-              disabled={!categories.length}
+              disabled={!categories.length || isSubmitting}
             >
-              {editingItemId ? "Lưu thay đổi" : "Đăng sản phẩm"}
+              {isSubmitting
+                ? imageFile
+                  ? "Đang tải ảnh lên..."
+                  : "Đang lưu..."
+                : editingItemId
+                  ? "Lưu thay đổi"
+                  : "Đăng sản phẩm"}
             </button>
           </div>
           <ToastNotice message={message} error={isError} />
@@ -2364,7 +2268,10 @@ function MatchesPage() {
     if (!canSearch) {
       setNotice({
         message:
-          searchByOffer && !hasOfferSelected && searchByWanted && !hasWantedEntered
+          searchByOffer &&
+          !hasOfferSelected &&
+          searchByWanted &&
+          !hasWantedEntered
             ? "Hãy chọn món muốn đổi hoặc nhập món cần tìm."
             : searchByOffer && !hasOfferSelected && !searchByWanted
               ? "Hãy chọn món bạn muốn đem đổi."
@@ -2408,7 +2315,9 @@ function MatchesPage() {
     } finally {
       const remainingSearchTime = 1700 - (Date.now() - searchStartedAt);
       if (remainingSearchTime > 0) {
-        await new Promise((resolve) => setTimeout(resolve, remainingSearchTime));
+        await new Promise((resolve) =>
+          setTimeout(resolve, remainingSearchTime),
+        );
       }
       setBusy("");
     }
@@ -2485,9 +2394,13 @@ function MatchesPage() {
           conversation.otherUsername || currentCandidate.ownerUsername || "",
         partnerName:
           conversation.otherFullName || currentCandidate.ownerFullName || "",
-        targetItemId: String(conversation.targetItemId || currentCandidate.itemId),
+        targetItemId: String(
+          conversation.targetItemId || currentCandidate.itemId,
+        ),
         targetItemTitle:
-          conversation.targetItemTitle || currentCandidate.title || "Món đồ đang quan tâm",
+          conversation.targetItemTitle ||
+          currentCandidate.title ||
+          "Món đồ đang quan tâm",
       });
       window.location.assign(`${pageUrl("messages")}?${params.toString()}`);
     } catch (error) {
@@ -2646,7 +2559,9 @@ function MatchesPage() {
                   }}
                 >
                   <option value="">
-                    {isLoadingLocations ? "Đang tải địa giới..." : "Tất cả tỉnh / thành"}
+                    {isLoadingLocations
+                      ? "Đang tải địa giới..."
+                      : "Tất cả tỉnh / thành"}
                   </option>
                   {cityOptions.map((location) => (
                     <option key={location.name} value={location.name}>
@@ -2676,7 +2591,11 @@ function MatchesPage() {
               <button
                 className="match-find-button"
                 type="button"
-                disabled={!canSearch || !itemsLoaded || (!searchByOffer && !searchByWanted)}
+                disabled={
+                  !canSearch ||
+                  !itemsLoaded ||
+                  (!searchByOffer && !searchByWanted)
+                }
                 onClick={searchItems}
               >
                 {busy === "search" ? (
@@ -2731,7 +2650,9 @@ function MatchesPage() {
                   <strong>
                     Đang quét và tìm người trao đổi phù hợp với bạn...
                   </strong>
-                  <span>Đang đối chiếu cả hai chiều theo tiêu chí đã chọn.</span>
+                  <span>
+                    Đang đối chiếu cả hai chiều theo tiêu chí đã chọn.
+                  </span>
                 </div>
               ) : currentCandidate ? (
                 <>
@@ -2780,7 +2701,10 @@ function MatchesPage() {
                               .join(", ") || "Chưa cập nhật khu vực"}
                           </span>
                         </div>
-                        <div className="match-reciprocal-fit" aria-live="polite">
+                        <div
+                          className="match-reciprocal-fit"
+                          aria-live="polite"
+                        >
                           {searchByWanted && (
                             <span
                               className={
@@ -2832,7 +2756,8 @@ function MatchesPage() {
                             </>
                           ) : (
                             <span className="match-fit-neutral">
-                              Bạn có thể nhắn tin với chủ món để bàn về trao đổi.
+                              Bạn có thể nhắn tin với chủ món để bàn về trao
+                              đổi.
                             </span>
                           )}
                         </div>
@@ -2881,7 +2806,9 @@ function MatchesPage() {
                             : "Hai món chưa thỏa điều kiện trao đổi hai chiều"
                       }
                       onClick={() =>
-                        activeOffer ? submitChoice("MATCH") : startConversation()
+                        activeOffer
+                          ? submitChoice("MATCH")
+                          : startConversation()
                       }
                     >
                       <span aria-hidden="true">↔</span>
@@ -2925,7 +2852,6 @@ function MatchesPage() {
           </div>
         </section>
       )}
-
     </main>
   );
 }
@@ -2988,29 +2914,38 @@ function MessagesPage() {
               String(row.conversationId) ===
               String(initialConversation.conversationId),
           );
-        setConversations(hasInitialConversation
-          ? [initialConversation, ...rows]
-          : initialConversation
-            ? rows.map((row) =>
-                String(row.conversationId) === String(initialConversation.conversationId)
+        setConversations(
+          hasInitialConversation
+            ? [initialConversation, ...rows]
+            : initialConversation
+              ? rows.map((row) =>
+                  String(row.conversationId) ===
+                  String(initialConversation.conversationId)
                     ? {
                         ...row,
                         ...initialConversation,
-                        otherUserId: initialConversation.otherUserId || row.otherUserId,
+                        otherUserId:
+                          initialConversation.otherUserId || row.otherUserId,
                         otherUsername:
-                          initialConversation.otherUsername || row.otherUsername,
+                          initialConversation.otherUsername ||
+                          row.otherUsername,
                         otherFullName:
-                          initialConversation.otherFullName || row.otherFullName,
+                          initialConversation.otherFullName ||
+                          row.otherFullName,
                         dealId: initialConversation.dealId || row.dealId,
                         offeredItemTitle:
-                          initialConversation.offeredItemTitle || row.offeredItemTitle,
+                          initialConversation.offeredItemTitle ||
+                          row.offeredItemTitle,
                         targetItemTitle:
-                          initialConversation.targetItemTitle || row.targetItemTitle,
-                        lastMessage: row.lastMessage || initialConversation.lastMessage,
+                          initialConversation.targetItemTitle ||
+                          row.targetItemTitle,
+                        lastMessage:
+                          row.lastMessage || initialConversation.lastMessage,
                       }
-                  : row,
-              )
-            : rows);
+                    : row,
+                )
+              : rows,
+        );
         if (!selectedId && rows.length) {
           setSelectedId(String(rows[0].conversationId));
         }
@@ -3136,7 +3071,8 @@ function MessagesPage() {
           <h2>Tin nhắn</h2>
           {!conversations.length && (
             <p className="form-intro">
-              Mở tin nhắn từ món đồ bạn quan tâm để trao đổi trực tiếp với chủ món.
+              Mở tin nhắn từ món đồ bạn quan tâm để trao đổi trực tiếp với chủ
+              món.
             </p>
           )}
           {conversations.map((conversation) => (
@@ -3188,9 +3124,9 @@ function MessagesPage() {
                       <span className="chat-sender">{senderLabel}</span>
                       <p>{entry.content}</p>
                       <time>
-                        {new Date(entry.sentAt || entry.createdAt).toLocaleString(
-                          "vi-VN",
-                        )}
+                        {new Date(
+                          entry.sentAt || entry.createdAt,
+                        ).toLocaleString("vi-VN")}
                       </time>
                     </article>
                   );
@@ -3262,7 +3198,9 @@ function ProfilePage() {
       })
       .catch((error) => {
         if (!active || error.name === "AbortError") return;
-        setLocationLoadError("Không tải được gợi ý địa giới. Bạn vẫn có thể tự nhập.");
+        setLocationLoadError(
+          "Không tải được gợi ý địa giới. Bạn vẫn có thể tự nhập.",
+        );
       })
       .finally(() => {
         if (active) setIsLoadingLocations(false);
@@ -3461,14 +3399,11 @@ function ProfilePage() {
         }
       >
         <div className="profile-avatar">
-          {profilePicture ? (
-            <img
-              src={assetUrl(profilePicture)}
-              alt={`Ảnh đại diện ${profileName}`}
-            />
-          ) : (
-            profileInitial(profileData || profile)
-          )}
+          <AvatarImage
+            src={assetUrl(profilePicture)}
+            alt={`Ảnh đại diện ${profileName}`}
+            fallback={profileInitial(profileData || profile)}
+          />
         </div>
         <div className="profile-copy">
           <div className="eyebrow">Trang cá nhân</div>
@@ -3495,11 +3430,10 @@ function ProfilePage() {
         </div>
         <div className="profile-media-settings">
           <div className="profile-media-preview">
-            {profilePicture ? (
-              <img src={assetUrl(profilePicture)} alt="" />
-            ) : (
-              profileInitial(profileData || profile)
-            )}
+            <AvatarImage
+              src={assetUrl(profilePicture)}
+              fallback={profileInitial(profileData || profile)}
+            />
           </div>
           <div className="profile-media-copy">
             <strong>Ảnh đại diện & ảnh bìa</strong>
@@ -3614,7 +3548,10 @@ function ProfilePage() {
                 <option key={district} value={district} />
               ))}
             </datalist>
-            <span className="field-hint" role={locationLoadError ? "status" : undefined}>
+            <span
+              className="field-hint"
+              role={locationLoadError ? "status" : undefined}
+            >
               {locationLoadError ||
                 (isLoadingLocations
                   ? "Đang tải gợi ý địa giới..."
@@ -3716,11 +3653,9 @@ function ProfilePage() {
                           Chỉnh sửa
                         </a>
                       )}
-                      {[
-                        "AVAILABLE",
-                        "PENDING_APPROVAL",
-                        "REJECTED",
-                      ].includes(item.status) && (
+                      {["AVAILABLE", "PENDING_APPROVAL", "REJECTED"].includes(
+                        item.status,
+                      ) && (
                         <button
                           className="text-button"
                           type="button"
@@ -4103,7 +4038,10 @@ function AdminDashboardPage() {
                         <span
                           className={`admin-presence${account.online ? " online" : ""}`}
                         >
-                          <span className="admin-presence-dot" aria-hidden="true" />
+                          <span
+                            className="admin-presence-dot"
+                            aria-hidden="true"
+                          />
                           {account.online
                             ? "Đang trực tuyến"
                             : formatLastActivity(account.lastActivityAt)}

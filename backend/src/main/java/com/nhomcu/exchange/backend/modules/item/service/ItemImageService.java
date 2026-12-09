@@ -6,13 +6,14 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.UUID;
+import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.nhomcu.exchange.backend.common.CloudinaryService;
 import com.nhomcu.exchange.backend.modules.item.model.Item;
 import com.nhomcu.exchange.backend.modules.item.model.ItemImage;
 import com.nhomcu.exchange.backend.modules.item.repository.ItemImageRepository;
@@ -21,20 +22,30 @@ import com.nhomcu.exchange.backend.modules.item.repository.ItemRepository;
 @Service
 public class ItemImageService {
     private static final long MAX_IMAGE_SIZE = 5L * 1024 * 1024;
+    private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
+            "image/jpeg", "image/png", "image/gif", "image/webp"
+    );
+    private static final Set<String> ALLOWED_EXTENSIONS = Set.of(
+            ".jpg", ".jpeg", ".png", ".gif", ".webp"
+    );
+
     private final ItemRepository itemRepository;
     private final ItemImageRepository itemImageRepository;
+    private final CloudinaryService cloudinaryService;
     private final Path uploadRoot;
 
     public ItemImageService(
             ItemRepository itemRepository,
             ItemImageRepository itemImageRepository,
+            CloudinaryService cloudinaryService,
             @Value("${app.uploads.directory:uploads}") String uploadDirectory) {
         this.itemRepository = itemRepository;
         this.itemImageRepository = itemImageRepository;
+        this.cloudinaryService = cloudinaryService;
         this.uploadRoot = Path.of(uploadDirectory).toAbsolutePath().normalize();
     }
 
-    /** Tải ảnh mới cho tin đăng sau khi xác nhận người dùng sở hữu món đồ. */
+    /** Tải ảnh mới cho tin đăng lên Cloudinary sau khi xác nhận người dùng sở hữu món đồ. */
     @Transactional
     public ItemImage upload(Long itemId, Long ownerId, MultipartFile file) throws IOException {
         Item item = itemRepository.findById(itemId)
@@ -46,36 +57,33 @@ public class ItemImageService {
             throw new IllegalArgumentException("Ảnh phải có dung lượng từ 1 byte đến 5 MB.");
         }
         String contentType = file.getContentType();
-        if (contentType == null || !java.util.Set.of(
-                "image/jpeg", "image/png", "image/gif", "image/webp")
-                .contains(contentType.toLowerCase(Locale.ROOT))) {
+        if (contentType == null || !ALLOWED_CONTENT_TYPES.contains(contentType.toLowerCase(Locale.ROOT))) {
             throw new IllegalArgumentException("Tệp tải lên phải là ảnh.");
         }
         String extension = extension(file.getOriginalFilename());
-        if (!java.util.Set.of(".jpg", ".jpeg", ".png", ".gif", ".webp").contains(extension)) {
+        if (!ALLOWED_EXTENSIONS.contains(extension)) {
             throw new IllegalArgumentException("Chỉ chấp nhận ảnh JPEG, PNG, GIF hoặc WebP.");
         }
-        Path itemDirectory = uploadRoot.resolve("items").resolve(String.valueOf(itemId)).normalize();
-        if (!itemDirectory.startsWith(uploadRoot)) {
-            throw new IllegalArgumentException("Đường dẫn lưu ảnh không hợp lệ.");
-        }
-        Files.createDirectories(itemDirectory);
-        String filename = UUID.randomUUID() + extension;
-        Path destination = itemDirectory.resolve(filename);
-        file.transferTo(destination);
+
+        String imageUrl = cloudinaryService.uploadImage(file, "tradehub/items/" + itemId);
 
         ItemImage image = new ItemImage();
         image.setItemId(itemId);
-        image.setImageUrl("/uploads/items/" + itemId + "/" + filename);
+        image.setImageUrl(imageUrl);
         image.setThumbnail(itemImageRepository.findFirstByItemIdOrderByThumbnailDescDisplayOrderAsc(itemId).isEmpty());
         image.setDisplayOrder((int) itemImageRepository.countByItemId(itemId));
         return itemImageRepository.save(image);
     }
 
-    /** Xóa toàn bộ tệp ảnh vật lý khi các món đồ bị quản trị viên loại bỏ. */
+    /** Xóa toàn bộ ảnh trên Cloudinary (và file cục bộ cũ nếu còn) khi các món đồ bị loại bỏ. */
     public void deleteItemFiles(List<Long> itemIds) {
+        if (itemIds == null || itemIds.isEmpty()) {
+            return;
+        }
         try {
             for (Long itemId : itemIds) {
+                cloudinaryService.deleteByPrefix("tradehub/items/" + itemId);
+
                 Path itemDirectory = uploadRoot.resolve("items").resolve(String.valueOf(itemId)).normalize();
                 if (!itemDirectory.startsWith(uploadRoot)) {
                     throw new IllegalArgumentException("Đường dẫn thư mục ảnh món đồ không hợp lệ.");
