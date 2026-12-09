@@ -1,14 +1,18 @@
 package com.nhomcu.exchange.backend.modules.item.service;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.nhomcu.exchange.backend.modules.item.dto.ItemRequest;
-import com.nhomcu.exchange.backend.modules.item.model.Item; // Import user repo để lấy id người dùng từ username
+import com.nhomcu.exchange.backend.modules.item.model.Item;
+import com.nhomcu.exchange.backend.modules.item.model.ItemImage;
+import com.nhomcu.exchange.backend.modules.item.repository.ItemImageRepository;
 import com.nhomcu.exchange.backend.modules.item.repository.ItemRepository;
 
 @Service
@@ -20,20 +24,41 @@ public class ItemService {
             Set.of("AVAILABLE", "PENDING_APPROVAL", "REJECTED");
 
     private final ItemRepository itemRepository;
+    private final ItemImageRepository itemImageRepository;
 
-    public ItemService(ItemRepository itemRepository) {
+    public ItemService(ItemRepository itemRepository, ItemImageRepository itemImageRepository) {
         this.itemRepository = itemRepository;
+        this.itemImageRepository = itemImageRepository;
     }
 
     // Lấy toàn bộ danh sách đồ đang sẵn sàng giao dịch
     /** Lấy các món đồ đang ở trạng thái có thể trao đổi. */
     public List<Item> getAllAvailableItems() {
-        return itemRepository.findByStatus("AVAILABLE");
+        return attachThumbnails(itemRepository.findByStatus("AVAILABLE"));
     }
 
     /** Lấy toàn bộ tin đăng thuộc một người dùng, kể cả tin chưa công khai. */
     public List<Item> getItemsByUserId(Long userId) {
-        return itemRepository.findByUserId(userId);
+        return attachThumbnails(itemRepository.findByUserId(userId));
+    }
+
+    private List<Item> attachThumbnails(List<Item> items) {
+        if (items == null || items.isEmpty()) {
+            return items;
+        }
+        List<Long> itemIds = items.stream()
+                .map(Item::getItemId)
+                .toList();
+
+        Map<Long, String> thumbnailByItemId = new HashMap<>();
+        for (ItemImage image : itemImageRepository.findByItemIdInOrderByThumbnailDescDisplayOrderAsc(itemIds)) {
+            thumbnailByItemId.putIfAbsent(image.getItemId(), image.getImageUrl());
+        }
+
+        for (Item item : items) {
+            item.setImageUrl(thumbnailByItemId.get(item.getItemId()));
+        }
+        return items;
     }
 
     // Tạo slug đơn giản từ tiêu đề

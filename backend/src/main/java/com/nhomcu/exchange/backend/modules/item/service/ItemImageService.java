@@ -67,11 +67,17 @@ public class ItemImageService {
 
         String imageUrl = cloudinaryService.uploadImage(file, "tradehub/items/" + itemId);
 
+        itemImageRepository.findFirstByItemIdOrderByThumbnailDescDisplayOrderAsc(itemId)
+                .ifPresent(existing -> {
+                    existing.setThumbnail(false);
+                    itemImageRepository.save(existing);
+                });
+
         ItemImage image = new ItemImage();
         image.setItemId(itemId);
         image.setImageUrl(imageUrl);
-        image.setThumbnail(itemImageRepository.findFirstByItemIdOrderByThumbnailDescDisplayOrderAsc(itemId).isEmpty());
-        image.setDisplayOrder((int) itemImageRepository.countByItemId(itemId));
+        image.setThumbnail(true);
+        image.setDisplayOrder(0);
         return itemImageRepository.save(image);
     }
 
