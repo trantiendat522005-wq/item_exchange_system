@@ -1,4 +1,6 @@
-export const API_BASE = import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? "" : "http://localhost:8080");
+export const API_BASE =
+  import.meta.env.VITE_API_BASE_URL ??
+  (import.meta.env.DEV ? "" : "http://localhost:8080");
 export const WS_BASE = API_BASE
   ? API_BASE.replace(/^http/, "ws")
   : `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}`;
@@ -9,37 +11,63 @@ export const pageUrl = (page, query = "") => `${page}.html${query}`;
 
 // Chuyển dữ liệu văn bản thành chuỗi an toàn khi chèn vào HTML.
 export function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (char) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-  })[char]);
+  return String(value ?? "").replace(
+    /[&<>"']/g,
+    (char) =>
+      ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      })[char],
+  );
 }
 
 // Định dạng giá tiền theo chuẩn Việt Nam hoặc báo giá chưa xác định.
 export function formatMoney(value) {
   const amount = Number(value);
-  return Number.isFinite(amount) ? `${new Intl.NumberFormat("vi-VN").format(amount)} VND` : "Thỏa thuận";
+  return Number.isFinite(amount)
+    ? `${new Intl.NumberFormat("vi-VN").format(amount)} VND`
+    : "Thỏa thuận";
 }
 
 // Chuyển trạng thái tình trạng sản phẩm sang nhãn hiển thị.
 export function conditionLabel(value) {
-  return ({ LIKE_NEW: "Như mới", USED_GOOD: "Đã qua sử dụng · tốt", USED: "Đã qua sử dụng" })[value] || value || "Chưa cập nhật";
+  return (
+    {
+      LIKE_NEW: "Như mới",
+      USED_GOOD: "Đã qua sử dụng · tốt",
+      USED: "Đã qua sử dụng",
+    }[value] ||
+    value ||
+    "Chưa cập nhật"
+  );
 }
 
 // Chuyển trạng thái duyệt và giao dịch của món đồ sang nhãn hiển thị.
 export function itemStatusLabel(value) {
-  return ({
-    PENDING_APPROVAL: "Chờ duyệt",
-    AVAILABLE: "Đang hiển thị",
-    HIDDEN: "Đã ẩn",
-    REJECTED: "Bị từ chối",
-    TRADING: "Đang giao dịch",
-    EXCHANGED: "Đã trao đổi",
-  })[value] || value || "Không rõ";
+  return (
+    {
+      PENDING_APPROVAL: "Chờ duyệt",
+      AVAILABLE: "Đang hiển thị",
+      HIDDEN: "Đã ẩn",
+      REJECTED: "Bị từ chối",
+      TRADING: "Đang giao dịch",
+      EXCHANGED: "Đã trao đổi",
+    }[value] ||
+    value ||
+    "Không rõ"
+  );
 }
 
 // Chuyển phương thức trao đổi sang nhãn thuận tiện cho người dùng.
 export function tradeLabel(value) {
-  return ({ BOTH: "Trao đổi hoặc bán", EXCHANGE: "Trao đổi", SELL: "Bán" })[value] || value || "Chưa cập nhật";
+  return (
+    { BOTH: "Trao đổi hoặc bán", EXCHANGE: "Trao đổi", SELL: "Bán" }[value] ||
+    value ||
+    "Chưa cập nhật"
+  );
 }
 
 // Chọn biểu tượng danh mục dựa trên tên danh mục.
@@ -92,14 +120,17 @@ export function profileDisplayName(profile, fallback = "Tài khoản") {
 // Xác định tin nhắn có thuộc tài khoản hiện tại hay không.
 export function isOwnChatMessage(message, profile) {
   const currentUserId = profile?.userId ?? profile?.id;
-  return currentUserId != null
-    && message?.senderId != null
-    && String(message.senderId) === String(currentUserId);
+  return (
+    currentUserId != null &&
+    message?.senderId != null &&
+    String(message.senderId) === String(currentUserId)
+  );
 }
 
 // Tạo nội dung thông báo ngắn gọn từ sự kiện giao dịch hoặc tin nhắn.
 export function notificationMessageFromEvent(event) {
-  const partner = event?.partnerName || event?.partnerUsername || "Một thành viên";
+  const partner =
+    event?.partnerName || event?.partnerUsername || "Một thành viên";
   const offeredItem = event?.offeredItemTitle || "món đồ được đề nghị";
   const targetItem = event?.targetItemTitle || "món đồ bạn đăng";
 
@@ -129,12 +160,17 @@ export function categoriesFromItems(items, databaseCategories = []) {
     [4, "Thể thao & giải trí"],
     [5, "Đồ gia dụng & nội thất"],
   ]);
-  const categoryIds = [...new Set(items
-    .map((item) => item.categoryId)
-    .filter((categoryId) => categoryId != null))];
+  const categoryIds = [
+    ...new Set(
+      items
+        .map((item) => item.categoryId)
+        .filter((categoryId) => categoryId != null),
+    ),
+  ];
   return categoryIds.map((categoryId) => ({
     categoryId,
-    categoryName: categoryNames.get(Number(categoryId)) || `Danh mục ${categoryId}`
+    categoryName:
+      categoryNames.get(Number(categoryId)) || `Danh mục ${categoryId}`,
   }));
 }
 
@@ -174,7 +210,9 @@ export async function request(path, options = {}) {
   try {
     response = await fetch(`${API_BASE}${path}`, { ...options, headers });
   } catch {
-    throw new Error("Không kết nối được backend tại localhost:8080. Hãy kiểm tra backend đang chạy.");
+    throw new Error(
+      "Không kết nối được backend tại localhost:8080. Hãy kiểm tra backend đang chạy.",
+    );
   }
 
   const text = await response.text();
@@ -185,9 +223,8 @@ export async function request(path, options = {}) {
     payload = text;
   }
   if (!response.ok) {
-    const shouldValidateSession = response.status === 401
-      && token
-      && !path.startsWith("/api/auth/");
+    const shouldValidateSession =
+      response.status === 401 && token && !path.startsWith("/api/auth/");
     let sessionInvalid = shouldValidateSession && path === "/api/users/me";
     let sessionValid = false;
     if (shouldValidateSession && !sessionInvalid) {
@@ -202,13 +239,17 @@ export async function request(path, options = {}) {
       }
     }
 
-    const error = new Error(sessionInvalid
-      ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
-      : sessionValid
-        ? `Không gửi được yêu cầu (${response.status}). Phiên đăng nhập vẫn còn.`
-        : payload && typeof payload === "object"
-          ? payload.message || payload.error || `Yêu cầu thất bại (${response.status})`
-          : `Yêu cầu thất bại (${response.status})`);
+    const error = new Error(
+      sessionInvalid
+        ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+        : sessionValid
+          ? `Không gửi được yêu cầu (${response.status}). Phiên đăng nhập vẫn còn.`
+          : payload && typeof payload === "object"
+            ? payload.message ||
+              payload.error ||
+              `Yêu cầu thất bại (${response.status})`
+            : `Yêu cầu thất bại (${response.status})`,
+    );
     error.status = response.status;
     if (sessionInvalid) {
       clearSession();
@@ -222,4 +263,20 @@ export async function request(path, options = {}) {
 // Thu thập nhanh các trường có tên trong form thành object.
 export function formValues(form) {
   return Object.fromEntries(new FormData(form).entries());
+}
+
+async function fetchWithRetry(url, options = {}, retries = 2, delayMs = 2500) {
+  for (let i = 0; i <= retries; i++) {
+    try {
+      const response = await fetch(url, options);
+      if ((response.status === 502 || response.status === 503) && i < retries) {
+        await new Promise((r) => setTimeout(r, delayMs));
+        continue;
+      }
+      return response;
+    } catch (err) {
+      if (i === retries) throw err;
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+  }
 }
