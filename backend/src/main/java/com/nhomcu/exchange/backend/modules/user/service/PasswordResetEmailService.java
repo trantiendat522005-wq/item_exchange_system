@@ -1,106 +1,93 @@
 package com.nhomcu.exchange.backend.modules.user.service;
 
-import java.io.UnsupportedEncodingException;
+import java.util.List;
+import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
-
-import jakarta.mail.MessagingException;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 @Service
 public class PasswordResetEmailService {
 
-    private static final Logger log = LoggerFactory.getLogger(PasswordResetEmailService.class);
+    private static final Logger logger = LoggerFactory.getLogger(PasswordResetEmailService.class);
+
+    private final String apiKey;
+    private final String senderEmail;
+    private final String senderName;
+    private final RestClient restClient;
+
+    public PasswordResetEmailService(
+            @Value("${app.mail.brevo.api-key:}") String apiKey,
+            @Value("${app.mail.brevo.sender-email:}") String senderEmail,
+            @Value("${app.mail.brevo.sender-name:TradeHub}") String senderName) {
+        this.apiKey = apiKey == null ? "" : apiKey.trim();
+        this.senderEmail = senderEmail == null ? "" : senderEmail.trim();
+        this.senderName = (senderName == null || senderName.isBlank()) ? "TradeHub" : senderName.trim();
+
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(10_000);
+        factory.setReadTimeout(10_000);
+
+        this.restClient = RestClient.builder()
+                .baseUrl("https://api.brevo.com")
+                .requestFactory(factory)
+                .build();
+    }
+
+    public boolean isConfigured() {
+        return !apiKey.isBlank() && !senderEmail.isBlank();
+    }
+
+    public void sendPasswordReset(String toEmail, String code) {
+        if (!isConfigured()) {
+            throw new ConfigurationException();
+        }
+
+        Map<String, Object> payload = Map.of(
+                "sender", Map.of("name", senderName, "email", senderEmail),
+                "to", List.of(Map.of("email", toEmail)),
+                "subject", "Mã đặt lại mật khẩu TradeHub",
+                "htmlContent", "<div style='font-family:Arial,sans-serif;line-height:1.6'>"
+                        + "<h3>Yêu cầu đặt lại mật khẩu TradeHub</h3>"
+                        + "<p>Mã xác nhận của bạn là: <strong style='font-size:20px;letter-spacing:2px'>"
+                        + code + "</strong></p>"
+                        + "<p>Mã có hiệu lực trong <b>15 phút</b>. Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email.</p>"
+                        + "</div>"
+        );
+
+        try {
+            restClient.post()
+                    .uri("/v3/smtp/email")
+                    .header("api-key", apiKey)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(payload)
+                    .retrieve()
+                    .toBodilessEntity();
+            logger.info("Đã gửi email đặt lại mật khẩu qua Brevo tới {}", toEmail);
+        } catch (RestClientResponseException ex) {
+            logger.error("Brevo từ chối gửi mail (HTTP {}): {}", ex.getStatusCode(), ex.getResponseBodyAsString());
+            throw new DeliveryException("Brevo HTTP " + ex.getStatusCode(), ex);
+        } catch (Exception ex) {
+            logger.error("Lỗi kết nối tới Brevo API: {}", ex.getMessage());
+            throw new DeliveryException("Gửi email qua Brevo thất bại", ex);
+        }
+    }
 
     public static class ConfigurationException extends RuntimeException {
         public ConfigurationException() {
-            super("Dịch vụ gửi email chưa được cấu hình SMTP.");
+            super("Dịch vụ gửi email chưa được cấu hình.");
         }
     }
 
     public static class DeliveryException extends RuntimeException {
-        public DeliveryException() {
-            super("Không thể gửi email đặt lại mật khẩu lúc này.");
+        public DeliveryException(String message, Throwable cause) {
+            super(message, cause);
         }
-    }
-
-    private final JavaMailSender mailSender;
-    private final String fromAddress;
-    private final String fromName;
-    private final String smtpHost;
-    private final String smtpUsername;
-    private final String smtpPassword;
-
-    public PasswordResetEmailService(
-            JavaMailSender mailSender,
-            @Value("${app.mail.from:}") String fromAddress,
-            @Value("${app.mail.from-name:TradeHub}") String fromName,
-            @Value("${spring.mail.host:}") String smtpHost,
-            @Value("${spring.mail.username:}") String smtpUsername,
-            @Value("${spring.mail.password:}") String smtpPassword) {
-        this.mailSender = mailSender;
-        this.fromAddress = fromAddress;
-        this.fromName = fromName;
-        this.smtpHost = smtpHost;
-        this.smtpUsername = smtpUsername;
-        this.smtpPassword = smtpPassword;
-    }
-
-    public boolean isConfigured() {
-        boolean fromConfigured = hasText(fromAddress);
-        boolean hostConfigured = hasText(smtpHost);
-        boolean usernameConfigured = hasText(smtpUsername);
-        boolean passwordConfigured = hasText(smtpPassword);
-        boolean configured = fromConfigured && hostConfigured
-                && usernameConfigured && passwordConfigured;
-        if (!configured) {
-            log.warn("SMTP configuration incomplete: from={}, host={}, username={}, password={}",
-                    fromConfigured, hostConfigured, usernameConfigured, passwordConfigured);
-        }
-        return configured;
-    }
-
-    public void sendPasswordReset(String email, String token) {
-        if (!isConfigured()) {
-            throw new ConfigurationException();
-        }
-        try {
-            var mimeMessage = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true, "UTF-8");
-            helper.setFrom(fromAddress.trim(), fromName);
-            helper.setTo(email.trim());
-            helper.setSubject("TradeHub - Đặt lại mật khẩu");
-            helper.setText("""
-                Xin chào,
-
-                Bạn đã yêu cầu đặt lại mật khẩu cho tài khoản TradeHub.
-                Mã xác nhận của bạn là:
-
-                %s
-
-                Mã có hiệu lực trong 15 phút.
-
-                Nếu bạn không yêu cầu, vui lòng bỏ qua email này.
-                """.formatted(token), false);
-            mailSender.send(mimeMessage);
-            log.info("Đã gửi mã đặt lại mật khẩu qua SMTP tới {}", maskEmail(email));
-        } catch (MessagingException | UnsupportedEncodingException | RuntimeException exception) {
-            log.error("Không thể gửi email đặt lại mật khẩu qua SMTP tới {}", maskEmail(email), exception);
-            throw new DeliveryException();
-        }
-    }
-
-    private boolean hasText(String value) {
-        return value != null && !value.isBlank();
-    }
-
-    private String maskEmail(String email) {
-        int at = email == null ? -1 : email.indexOf('@');
-        if (at <= 1) return "***";
-        return email.substring(0, 1) + "***" + email.substring(at);
     }
 }
