@@ -1,13 +1,14 @@
 package com.nhomcu.exchange.backend.modules.user.service;
 
-import java.util.List;
+import java.net.http.HttpClient;
+import java.time.Duration;
 import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
@@ -17,31 +18,31 @@ public class PasswordResetEmailService {
 
     private static final Logger logger = LoggerFactory.getLogger(PasswordResetEmailService.class);
 
-    private final String apiKey;
-    private final String senderEmail;
-    private final String senderName;
+    private final String webhookUrl;
+    private final String webhookSecret;
     private final RestClient restClient;
 
     public PasswordResetEmailService(
-            @Value("${app.mail.brevo.api-key:}") String apiKey,
-            @Value("${app.mail.brevo.sender-email:}") String senderEmail,
-            @Value("${app.mail.brevo.sender-name:TradeHub}") String senderName) {
-        this.apiKey = apiKey == null ? "" : apiKey.trim();
-        this.senderEmail = senderEmail == null ? "" : senderEmail.trim();
-        this.senderName = (senderName == null || senderName.isBlank()) ? "TradeHub" : senderName.trim();
+            @Value("${app.mail.webhook.url:}") String webhookUrl,
+            @Value("${app.mail.webhook.secret:}") String webhookSecret) {
+        this.webhookUrl = webhookUrl == null ? "" : webhookUrl.trim();
+        this.webhookSecret = webhookSecret == null ? "" : webhookSecret.trim();
 
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(10_000);
-        factory.setReadTimeout(10_000);
+        HttpClient httpClient = HttpClient.newBuilder()
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .connectTimeout(Duration.ofSeconds(10))
+                .build();
+
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
+        factory.setReadTimeout(Duration.ofSeconds(15));
 
         this.restClient = RestClient.builder()
-                .baseUrl("https://api.brevo.com")
                 .requestFactory(factory)
                 .build();
     }
 
     public boolean isConfigured() {
-        return !apiKey.isBlank() && !senderEmail.isBlank();
+        return !webhookUrl.isBlank() && !webhookSecret.isBlank();
     }
 
     public void sendPasswordReset(String toEmail, String code) {
@@ -49,11 +50,11 @@ public class PasswordResetEmailService {
             throw new ConfigurationException();
         }
 
-        Map<String, Object> payload = Map.of(
-                "sender", Map.of("name", senderName, "email", senderEmail),
-                "to", List.of(Map.of("email", toEmail)),
+        Map<String, String> payload = Map.of(
+                "secret", webhookSecret,
+                "to", toEmail,
                 "subject", "Mã đặt lại mật khẩu TradeHub",
-                "htmlContent", "<div style='font-family:Arial,sans-serif;line-height:1.6'>"
+                "html", "<div style='font-family:Arial,sans-serif;line-height:1.6'>"
                         + "<h3>Yêu cầu đặt lại mật khẩu TradeHub</h3>"
                         + "<p>Mã xác nhận của bạn là: <strong style='font-size:20px;letter-spacing:2px'>"
                         + code + "</strong></p>"
@@ -62,20 +63,26 @@ public class PasswordResetEmailService {
         );
 
         try {
-            restClient.post()
-                    .uri("/v3/smtp/email")
-                    .header("api-key", apiKey)
+            String response = restClient.post()
+                    .uri(webhookUrl)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(payload)
                     .retrieve()
-                    .toBodilessEntity();
-            logger.info("Đã gửi email đặt lại mật khẩu qua Brevo tới {}", toEmail);
+                    .body(String.class);
+
+            if (response == null || !response.contains("\"ok\":true")) {
+                logger.error("Google Apps Script trả về lỗi: {}", response);
+                throw new DeliveryException("Apps Script trả về lỗi: " + response, null);
+            }
+            logger.info("Đã gửi email đặt lại mật khẩu qua Google Apps Script tới {}", toEmail);
+        } catch (DeliveryException ex) {
+            throw ex;
         } catch (RestClientResponseException ex) {
-            logger.error("Brevo từ chối gửi mail (HTTP {}): {}", ex.getStatusCode(), ex.getResponseBodyAsString());
-            throw new DeliveryException("Brevo HTTP " + ex.getStatusCode(), ex);
+            logger.error("Google Apps Script HTTP {}: {}", ex.getStatusCode(), ex.getResponseBodyAsString());
+            throw new DeliveryException("Apps Script HTTP " + ex.getStatusCode(), ex);
         } catch (Exception ex) {
-            logger.error("Lỗi kết nối tới Brevo API: {}", ex.getMessage());
-            throw new DeliveryException("Gửi email qua Brevo thất bại", ex);
+            logger.error("Lỗi kết nối tới Google Apps Script: {}", ex.getMessage());
+            throw new DeliveryException("Gửi email thất bại", ex);
         }
     }
 
