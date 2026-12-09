@@ -1141,14 +1141,17 @@ function CategoryLinks({ categories, items, selectedId }) {
 }
 
 // Hiển thị chi tiết món đồ được chọn từ tham số URL.
+// Hiển thị chi tiết món đồ được chọn từ tham số URL.
 function ProductPage() {
   const id = new URLSearchParams(location.search).get("id");
   const [item, setItem] = useState(null);
   const [categories, setCategories] = useState([]);
   const [message, setMessage] = useState("");
+  const [expandedDesc, setExpandedDesc] = useState(false);
 
   useEffect(() => {
     let active = true;
+    setExpandedDesc(false);
     if (!id) {
       setMessage("Không tìm thấy mã sản phẩm.");
       return () => {
@@ -1191,6 +1194,11 @@ function ProductPage() {
     categories.find(
       (category) => Number(category.categoryId) === Number(item?.categoryId),
     )?.categoryName || `Danh mục ${item?.categoryId ?? ""}`;
+
+  const descriptionText = item?.description || "Chưa có mô tả.";
+  const isLongDescription =
+    descriptionText.length > 220 || descriptionText.split("\n").length > 4;
+
   return (
     <main className="shell">
       <p style={{ marginTop: 28 }}>
@@ -1218,9 +1226,20 @@ function ProductPage() {
               <span className="detail-tag">{tradeLabel(item.tradeMethod)}</span>
             </div>
             <h3>Mô tả sản phẩm</h3>
-            <p className="detail-description">
-              {item.description || "Chưa có mô tả."}
+            <p
+              className={`detail-description${!expandedDesc && isLongDescription ? " clamped" : ""}`}
+            >
+              {descriptionText}
             </p>
+            {isLongDescription && (
+              <button
+                type="button"
+                className="text-button description-toggle"
+                onClick={() => setExpandedDesc((prev) => !prev)}
+              >
+                {expandedDesc ? "Thu gọn ↑" : "Xem thêm ↓"}
+              </button>
+            )}
             <div className="detail-list">
               {item.brand && <div>🏷️ Thương hiệu: {item.brand}</div>}
               <div>
