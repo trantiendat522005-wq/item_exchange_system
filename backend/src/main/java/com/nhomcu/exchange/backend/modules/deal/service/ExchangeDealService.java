@@ -15,7 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import com.nhomcu.exchange.backend.modules.chat.model.ChatMessage;
 import com.nhomcu.exchange.backend.modules.chat.model.Conversation;
+import com.nhomcu.exchange.backend.modules.chat.repository.ChatMessageRepository;
 import com.nhomcu.exchange.backend.modules.chat.repository.ConversationRepository;
 import com.nhomcu.exchange.backend.modules.deal.dto.CreateDealRequest;
 import com.nhomcu.exchange.backend.modules.deal.dto.DealResponse;
@@ -42,6 +44,7 @@ public class ExchangeDealService {
     private final ItemRepository itemRepository;
     private final UserRepository userRepository;
     private final ConversationRepository conversationRepository;
+    private final ChatMessageRepository messageRepository;
     private final MatchingPolicy matchingPolicy;
     private final SimpMessagingTemplate messagingTemplate;
 
@@ -52,6 +55,7 @@ public class ExchangeDealService {
             ItemRepository itemRepository,
             UserRepository userRepository,
             ConversationRepository conversationRepository,
+            ChatMessageRepository messageRepository,
             MatchingPolicy matchingPolicy,
             SimpMessagingTemplate messagingTemplate) {
         this.dealRepository = dealRepository;
@@ -60,6 +64,7 @@ public class ExchangeDealService {
         this.itemRepository = itemRepository;
         this.userRepository = userRepository;
         this.conversationRepository = conversationRepository;
+        this.messageRepository = messageRepository;
         this.matchingPolicy = matchingPolicy;
         this.messagingTemplate = messagingTemplate;
     }
@@ -114,7 +119,7 @@ public class ExchangeDealService {
         return toResponse(saved, requester);
     }
 
-    /** Chấp nhận yêu cầu, khóa hai món sang trạng thái đang trao đổi và mở hội thoại. */
+    /** Chấp nhận yêu cầu, khóa hai món sang trạng thái đang trao đổi và chèn mốc giao dịch vào khung chat chung. */
     @Transactional
     public DealResponse accept(String username, Long dealId) {
         User receiver = currentUser(username);
@@ -147,14 +152,30 @@ public class ExchangeDealService {
         deal.setUpdatedAt(LocalDateTime.now());
         ExchangeDeal saved = dealRepository.save(deal);
 
+        // Chèn tin nhắn mốc hệ thống để phân tách Deal mới ngay trên 1 khung chat duy nhất
+        ChatMessage dealEvent = new ChatMessage();
+        dealEvent.setConversationId(conversation.getConversationId());
+        dealEvent.setSenderId(receiver.getId());
+        dealEvent.setReceiverId(deal.getRequesterId());
+        dealEvent.setDealId(saved.getDealId());
+        dealEvent.setMessageType("DEAL_EVENT");
+        dealEvent.setContent("Đã chấp nhận trao đổi #" + saved.getDealId() + ": "
+                + offered.getTitle() + " ↔ " + target.getTitle());
+        ChatMessage savedEvent = messageRepository.save(dealEvent);
+
         User requester = userRepository.findById(deal.getRequesterId())
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy người gửi yêu cầu."));
         createNotification(requester.getId(), "Yêu cầu trao đổi đã được chấp nhận",
                 receiver.getUsername() + " đã đồng ý đổi " + offered.getTitle()
                         + " lấy " + target.getTitle() + ".",
                 "DEAL_ACCEPTED", saved.getDealId());
+
         sendEventAfterCommit(requester.getUsername(),
                 event("DEAL_ACCEPTED", saved, receiver.getId(), conversation.getConversationId(), offered, target));
+        sendConversationEventAfterCommit(
+                List.of(requester.getUsername(), receiver.getUsername()),
+                conversation.getConversationId(),
+                savedEvent);
         return toResponse(saved, receiver);
     }
 
@@ -222,6 +243,11 @@ public class ExchangeDealService {
         return item != null && "AVAILABLE".equalsIgnoreCase(item.getStatus());
     }
 
+    private boolean allowsChat(ExchangeDeal deal) {
+        return deal != null && ("ACCEPTED".equalsIgnoreCase(deal.getStatus())
+                || "COMPLETED".equalsIgnoreCase(deal.getStatus()));
+    }
+
     private DealResponse toResponse(ExchangeDeal deal, User currentUser) {
         Item offered = offerItemRepository.findFirstByDealId(deal.getDealId())
                 .map(offer -> itemRepository.findById(offer.getOfferedItemId()).orElse(null))
@@ -229,11 +255,16 @@ public class ExchangeDealService {
         Item target = itemRepository.findById(deal.getTargetItemId()).orElse(null);
         User requester = userRepository.findById(deal.getRequesterId()).orElse(null);
         User receiver = userRepository.findById(deal.getReceiverId()).orElse(null);
-        Long conversationId = conversationRepository.findByUserLowIdAndUserHighId(
-                Math.min(deal.getRequesterId(), deal.getReceiverId()),
-                Math.max(deal.getRequesterId(), deal.getReceiverId()))
-                .map(Conversation::getConversationId)
-                .orElse(null);
+
+        // Chỉ mở conversationId khi Deal đã được chấp nhận (tránh lộ khung chat cũ cho Deal PENDING)
+        Long conversationId = allowsChat(deal)
+                ? conversationRepository.findByUserLowIdAndUserHighId(
+                        Math.min(deal.getRequesterId(), deal.getReceiverId()),
+                        Math.max(deal.getRequesterId(), deal.getReceiverId()))
+                        .map(Conversation::getConversationId)
+                        .orElse(null)
+                : null;
+
         return new DealResponse(
                 deal.getDealId(),
                 deal.getStatus(),
@@ -272,14 +303,34 @@ public class ExchangeDealService {
                 logger.error("Deal was committed, but its WebSocket event could not be delivered.", exception);
             }
         };
+        runAfterCommit(send);
+    }
+
+    private void sendConversationEventAfterCommit(List<String> usernames, Long conversationId, ChatMessage savedEvent) {
+        Runnable send = () -> {
+            for (String targetUsername : usernames) {
+                try {
+                    messagingTemplate.convertAndSendToUser(
+                            targetUsername,
+                            "/queue/conversations/" + conversationId,
+                            savedEvent);
+                } catch (MessageDeliveryException exception) {
+                    logger.error("Deal event message saved, but WebSocket broadcast failed.", exception);
+                }
+            }
+        };
+        runAfterCommit(send);
+    }
+
+    private void runAfterCommit(Runnable action) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            send.run();
+            action.run();
             return;
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                send.run();
+                action.run();
             }
         });
     }

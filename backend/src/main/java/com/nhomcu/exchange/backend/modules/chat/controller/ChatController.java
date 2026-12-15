@@ -24,8 +24,10 @@ import com.nhomcu.exchange.backend.modules.chat.dto.SendMessageRequest;
 import com.nhomcu.exchange.backend.modules.chat.dto.StartConversationRequest;
 import com.nhomcu.exchange.backend.modules.chat.model.ChatMessage;
 import com.nhomcu.exchange.backend.modules.chat.model.Conversation;
-import com.nhomcu.exchange.backend.modules.chat.repository.ConversationRepository;
 import com.nhomcu.exchange.backend.modules.chat.repository.ChatMessageRepository;
+import com.nhomcu.exchange.backend.modules.chat.repository.ConversationRepository;
+import com.nhomcu.exchange.backend.modules.deal.model.ExchangeDeal;
+import com.nhomcu.exchange.backend.modules.deal.repository.ExchangeDealRepository;
 import com.nhomcu.exchange.backend.modules.item.model.Item;
 import com.nhomcu.exchange.backend.modules.item.repository.ItemRepository;
 import com.nhomcu.exchange.backend.modules.notification.service.NotificationService;
@@ -40,6 +42,7 @@ public class ChatController {
 
     private final ChatMessageRepository chatMessageRepository;
     private final ConversationRepository conversationRepository;
+    private final ExchangeDealRepository exchangeDealRepository;
     private final ItemRepository itemRepository;
     private final NotificationService notificationService;
     private final UserRepository userRepository;
@@ -47,11 +50,13 @@ public class ChatController {
     public ChatController(
             ChatMessageRepository chatMessageRepository,
             ConversationRepository conversationRepository,
+            ExchangeDealRepository exchangeDealRepository,
             ItemRepository itemRepository,
             NotificationService notificationService,
             UserRepository userRepository) {
         this.chatMessageRepository = chatMessageRepository;
         this.conversationRepository = conversationRepository;
+        this.exchangeDealRepository = exchangeDealRepository;
         this.itemRepository = itemRepository;
         this.notificationService = notificationService;
         this.userRepository = userRepository;
@@ -61,13 +66,16 @@ public class ChatController {
         if (authentication == null || authentication.getName() == null) {
             throw new IllegalArgumentException("Chưa xác thực người dùng");
         }
-        return userRepository.findByUsername(authentication.getName())
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy người dùng hiện tại"));
+        Optional<User> userOpt = userRepository.findByUsername(authentication.getName());
+        if (userOpt.isEmpty()) {
+            throw new IllegalArgumentException("Không tìm thấy người dùng hiện tại");
+        }
+        return userOpt.get();
     }
 
     /** Trả về các cuộc hội thoại, tin nhắn mới nhất và người trò chuyện của người dùng hiện tại. */
     @GetMapping("/conversations")
-    public ResponseEntity<List<Map<String, Object>>> getConversations(Authentication authentication) {
+    public ResponseEntity<?> getConversations(Authentication authentication) {
         User currentUser = getCurrentUser(authentication);
         List<ChatMessage> allMessages = chatMessageRepository.findAllByParticipant(currentUser.getId());
 
@@ -81,36 +89,73 @@ public class ChatController {
             }
         }
 
-        List<Map<String, Object>> conversations = new ArrayList<>();
-        for (Conversation conversation : conversationRepository.findAllByParticipant(currentUser.getId())) {
+        List<java.util.Map<String, Object>> conversations = new ArrayList<>();
+        List<Conversation> participantConversations = conversationRepository.findAllByParticipant(currentUser.getId());
+
+        for (Conversation conversation : participantConversations) {
             Long partnerId = conversation.getUserLowId().equals(currentUser.getId())
-                    ? conversation.getUserHighId() : conversation.getUserLowId();
+                    ? conversation.getUserHighId()
+                    : conversation.getUserLowId();
+
             Optional<User> partnerOpt = userRepository.findById(partnerId);
+            String partnerUsername = "user_" + partnerId;
+            String partnerFullName = "Người dùng #" + partnerId;
+            if (partnerOpt.isPresent()) {
+                User partner = partnerOpt.get();
+                if (partner.getUsername() != null) {
+                    partnerUsername = partner.getUsername();
+                }
+                if (partner.getFullName() != null) {
+                    partnerFullName = partner.getFullName();
+                }
+            }
+
             List<ChatMessage> latest = chatMessageRepository
                     .findFirst10ByConversationIdOrderBySentAtDescMessageIdDesc(conversation.getConversationId());
+
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("conversationId", String.valueOf(conversation.getConversationId()));
             item.put("otherUserId", partnerId);
-            item.put("otherUsername", partnerOpt.map(User::getUsername).orElse("user_" + partnerId));
-            item.put("otherFullName", partnerOpt.map(User::getFullName).orElse("Người dùng #" + partnerId));
+            item.put("otherUsername", partnerUsername);
+            item.put("otherFullName", partnerFullName);
             item.put("topic", conversation.getTopic());
             item.put("lastMessage", latest.isEmpty() ? null : latest.get(0).getContent());
             item.put("lastSentAt", latest.isEmpty() ? conversation.getCreatedAt() : latest.get(0).getSentAt());
             conversations.add(item);
         }
+
         for (Map.Entry<Long, ChatMessage> entry : latestByPartner.entrySet()) {
             Long partnerId = entry.getKey();
-            boolean alreadyListed = conversations.stream().anyMatch(value ->
-                    Objects.equals(value.get("otherUserId"), partnerId));
-            if (alreadyListed) continue;
+            boolean alreadyListed = false;
+            for (java.util.Map<String, Object> existing : conversations) {
+                if (Objects.equals(existing.get("otherUserId"), partnerId)) {
+                    alreadyListed = true;
+                    break;
+                }
+            }
+            if (alreadyListed) {
+                continue;
+            }
+
             ChatMessage lastMsg = entry.getValue();
             Optional<User> partnerOpt = userRepository.findById(partnerId);
+            String partnerUsername = "user_" + partnerId;
+            String partnerFullName = "Người dùng #" + partnerId;
+            if (partnerOpt.isPresent()) {
+                User partner = partnerOpt.get();
+                if (partner.getUsername() != null) {
+                    partnerUsername = partner.getUsername();
+                }
+                if (partner.getFullName() != null) {
+                    partnerFullName = partner.getFullName();
+                }
+            }
 
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("conversationId", String.valueOf(partnerId));
             item.put("otherUserId", partnerId);
-            item.put("otherUsername", partnerOpt.map(User::getUsername).orElse("user_" + partnerId));
-            item.put("otherFullName", partnerOpt.map(User::getFullName).orElse("Người dùng #" + partnerId));
+            item.put("otherUsername", partnerUsername);
+            item.put("otherFullName", partnerFullName);
             item.put("lastMessage", lastMsg.getContent());
             item.put("lastSentAt", lastMsg.getSentAt());
             conversations.add(item);
@@ -119,7 +164,7 @@ public class ChatController {
         return ResponseEntity.ok(conversations);
     }
 
-    /** Bắt đầu hoặc tái sử dụng hội thoại cho món đồ mà người dùng đang xem. */
+    /** Chỉ cho phép mở hội thoại khi món đồ đã có yêu cầu trao đổi ở trạng thái ACCEPTED giữa 2 người. */
     @PostMapping("/conversations")
     @Transactional
     public ResponseEntity<?> startConversation(
@@ -127,21 +172,44 @@ public class ChatController {
             Authentication authentication) {
         try {
             User currentUser = getCurrentUser(authentication);
-            Item targetItem = itemRepository.findById(request.targetItemId())
-                    .orElseThrow(() -> new IllegalArgumentException("Món đồ không còn tồn tại."));
+
+            Optional<Item> targetItemOpt = itemRepository.findById(request.targetItemId());
+            if (targetItemOpt.isEmpty()) {
+                throw new IllegalArgumentException("Món đồ không còn tồn tại.");
+            }
+            Item targetItem = targetItemOpt.get();
+
             if (targetItem.getUserId() == null || Objects.equals(targetItem.getUserId(), currentUser.getId())) {
                 throw new IllegalArgumentException("Bạn không thể bắt đầu hội thoại với món đồ của chính mình.");
             }
-            if (!"AVAILABLE".equalsIgnoreCase(targetItem.getStatus())) {
-                throw new IllegalArgumentException("Món đồ này không còn khả dụng.");
+
+            Optional<User> partnerOpt = userRepository.findById(targetItem.getUserId());
+            if (partnerOpt.isEmpty()) {
+                throw new IllegalArgumentException("Không tìm thấy chủ sở hữu món đồ.");
+            }
+            User partner = partnerOpt.get();
+
+            List<ExchangeDeal> userDeals = exchangeDealRepository
+                    .findByRequesterIdOrReceiverIdOrderByCreatedAtDesc(currentUser.getId(), currentUser.getId());
+            ExchangeDeal acceptedDeal = null;
+            for (ExchangeDeal deal : userDeals) {
+                if ("ACCEPTED".equalsIgnoreCase(deal.getStatus())
+                        && matchesPair(deal, currentUser.getId(), partner.getId())
+                        && Objects.equals(deal.getTargetItemId(), targetItem.getItemId())) {
+                    acceptedDeal = deal;
+                    break;
+                }
+            }
+            if (acceptedDeal == null) {
+                throw new IllegalStateException(
+                        "Bạn cần gửi yêu cầu trao đổi món đồ này và chờ chủ sở hữu chấp nhận trước khi nhắn tin.");
             }
 
-            User partner = userRepository.findById(targetItem.getUserId())
-                    .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy chủ sở hữu món đồ."));
             Conversation conversation = getOrCreateConversation(currentUser, partner, targetItem.getTitle());
 
             Map<String, Object> response = new LinkedHashMap<>();
             response.put("conversationId", conversation.getConversationId());
+            response.put("dealId", acceptedDeal.getDealId());
             response.put("otherUserId", partner.getId());
             response.put("otherUsername", partner.getUsername());
             response.put("otherFullName", partner.getFullName());
@@ -149,6 +217,9 @@ public class ChatController {
             response.put("targetItemTitle", targetItem.getTitle());
             response.put("topic", conversation.getTopic());
             return ResponseEntity.ok(ApiResponse.success(response, "Hội thoại đã sẵn sàng."));
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.error(403, ex.getMessage(), null));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(ApiResponse.error(400, ex.getMessage(), null));
         }
@@ -161,7 +232,7 @@ public class ChatController {
             Authentication authentication) {
         try {
             User currentUser = getCurrentUser(authentication);
-            Long requestedConversationId = Long.parseLong(conversationId.trim());
+            Long requestedConversationId = Long.valueOf(conversationId.trim());
             Optional<Conversation> conversation = conversationRepository
                     .findParticipantConversation(requestedConversationId, currentUser.getId());
             if (conversation.isPresent()) {
@@ -181,7 +252,7 @@ public class ChatController {
         }
     }
 
-    /** Gửi tin nhắn trong hội thoại đã xác thực và tạo thông báo cho người nhận. */
+    /** Gửi tin nhắn trong hội thoại đã xác thực; bắt buộc gắn với 1 Deal đang ACCEPTED. */
     @PostMapping("/conversations/{conversationId}/messages")
     @Transactional
     public ResponseEntity<?> sendConversationMessage(
@@ -190,24 +261,39 @@ public class ChatController {
             Authentication authentication) {
         try {
             User sender = getCurrentUser(authentication);
-            Conversation conversation = conversationRepository
-                    .findParticipantConversation(conversationId, sender.getId())
-                    .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy hội thoại hoặc bạn không có quyền truy cập."));
+            Optional<Conversation> conversationOpt = conversationRepository
+                    .findParticipantConversation(conversationId, sender.getId());
+            if (conversationOpt.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "Không tìm thấy hội thoại hoặc bạn không có quyền truy cập.");
+            }
+            Conversation conversation = conversationOpt.get();
+
             Long receiverId = conversation.getUserLowId().equals(sender.getId())
-                    ? conversation.getUserHighId() : conversation.getUserLowId();
-            User receiver = userRepository.findById(receiverId)
-                    .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy người nhận."));
-            ChatMessage message = createMessage(sender.getId(), receiverId, conversationId, request);
+                    ? conversation.getUserHighId()
+                    : conversation.getUserLowId();
+            Optional<User> receiverOpt = userRepository.findById(receiverId);
+            if (receiverOpt.isEmpty()) {
+                throw new IllegalArgumentException("Không tìm thấy người nhận.");
+            }
+            User receiver = receiverOpt.get();
+
+            ExchangeDeal deal = validateAcceptedDeal(sender.getId(), receiverId, request.getDealId());
+
+            ChatMessage message = createMessage(sender.getId(), receiverId, conversationId, deal.getDealId(), request);
             ChatMessage saved = chatMessageRepository.save(message);
             notificationService.createNewMessageNotification(
                     receiver, sender, conversation, saved.getContent());
             return ResponseEntity.ok(ApiResponse.success(saved, "Gửi tin nhắn thành công"));
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.error(403, ex.getMessage(), null));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(ApiResponse.error(400, ex.getMessage(), null));
         }
     }
 
-    /** Gửi tin nhắn trực tiếp và tự động tạo hội thoại nếu chưa tồn tại. */
+    /** Gửi tin nhắn trực tiếp; cũng bắt buộc có Deal đang ACCEPTED giữa hai người. */
     @PostMapping("/messages")
     @Transactional
     public ResponseEntity<ApiResponse<ChatMessage>> sendMessage(
@@ -225,31 +311,71 @@ public class ChatController {
                 return ResponseEntity.badRequest()
                         .body(ApiResponse.error(400, "Không thể gửi tin nhắn cho chính mình", null));
             }
-            User receiver = userRepository.findById(receiverId)
-                    .orElseThrow(() -> new IllegalArgumentException("Người nhận không tồn tại"));
+
+            Optional<User> receiverOpt = userRepository.findById(receiverId);
+            if (receiverOpt.isEmpty()) {
+                throw new IllegalArgumentException("Người nhận không tồn tại");
+            }
+            User receiver = receiverOpt.get();
+
+            ExchangeDeal deal = validateAcceptedDeal(sender.getId(), receiverId, request.getDealId());
+
             Conversation conversation = getOrCreateConversation(sender, receiver, null);
             ChatMessage saved = chatMessageRepository.save(
-                    createMessage(sender.getId(), receiverId, conversation.getConversationId(), request));
+                    createMessage(sender.getId(), receiverId, conversation.getConversationId(), deal.getDealId(), request));
             notificationService.createNewMessageNotification(
                     receiver, sender, conversation, saved.getContent());
             return ResponseEntity.ok(ApiResponse.success(saved, "Gửi tin nhắn thành công"));
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.error(403, ex.getMessage(), null));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest()
                     .body(ApiResponse.error(400, ex.getMessage(), null));
         }
     }
 
+    private ExchangeDeal validateAcceptedDeal(Long senderId, Long receiverId, Long dealId) {
+        if (dealId == null) {
+            throw new IllegalStateException(
+                    "Vui lòng chọn một yêu cầu trao đổi đã được chấp nhận để nhắn tin.");
+        }
+        Optional<ExchangeDeal> dealOpt = exchangeDealRepository.findById(dealId);
+        if (dealOpt.isEmpty()) {
+            throw new IllegalArgumentException("Không tìm thấy yêu cầu trao đổi #" + dealId + ".");
+        }
+        ExchangeDeal deal = dealOpt.get();
+        if (!matchesPair(deal, senderId, receiverId)) {
+            throw new IllegalStateException("Yêu cầu trao đổi này không thuộc cuộc hội thoại giữa hai bạn.");
+        }
+        if (!"ACCEPTED".equalsIgnoreCase(deal.getStatus())) {
+            throw new IllegalStateException(
+                    "Yêu cầu trao đổi #" + dealId + " chưa được chủ sở hữu chấp nhận hoặc đã kết thúc, chưa thể nhắn tin.");
+        }
+        return deal;
+    }
+
+    private boolean matchesPair(ExchangeDeal deal, Long firstUserId, Long secondUserId) {
+        return (Objects.equals(deal.getRequesterId(), firstUserId) && Objects.equals(deal.getReceiverId(), secondUserId))
+                || (Objects.equals(deal.getRequesterId(), secondUserId) && Objects.equals(deal.getReceiverId(), firstUserId));
+    }
+
     private Conversation getOrCreateConversation(User firstUser, User secondUser, String topic) {
         Long userLowId = Math.min(firstUser.getId(), secondUser.getId());
         Long userHighId = Math.max(firstUser.getId(), secondUser.getId());
-        Conversation conversation = conversationRepository
-                .findByUserLowIdAndUserHighId(userLowId, userHighId)
-                .orElseGet(() -> {
-                    Conversation created = new Conversation();
-                    created.setUserLowId(userLowId);
-                    created.setUserHighId(userHighId);
-                    return conversationRepository.save(created);
-                });
+
+        Optional<Conversation> existingOpt = conversationRepository
+                .findByUserLowIdAndUserHighId(userLowId, userHighId);
+        Conversation conversation;
+        if (existingOpt.isPresent()) {
+            conversation = existingOpt.get();
+        } else {
+            Conversation created = new Conversation();
+            created.setUserLowId(userLowId);
+            created.setUserHighId(userHighId);
+            conversation = conversationRepository.save(created);
+        }
+
         if (topic != null && !topic.isBlank() && !topic.equals(conversation.getTopic())) {
             conversation.setTopic(topic);
             conversation = conversationRepository.save(conversation);
@@ -258,14 +384,13 @@ public class ChatController {
     }
 
     private ChatMessage createMessage(
-            Long senderId, Long receiverId, Long conversationId, SendMessageRequest request) {
+            Long senderId, Long receiverId, Long conversationId, Long dealId, SendMessageRequest request) {
         ChatMessage message = new ChatMessage();
         message.setSenderId(senderId);
         message.setReceiverId(receiverId);
         message.setConversationId(conversationId);
-        message.setDealId(request.getDealId());
-        message.setMessageType(request.getMessageType() != null && !request.getMessageType().isBlank()
-                ? request.getMessageType().trim() : "TEXT");
+        message.setDealId(dealId);
+        message.setMessageType("TEXT");
         message.setContent(request.getContent().trim());
         message.setIsRead(false);
         message.setSentAt(LocalDateTime.now());

@@ -151,4 +151,12 @@ public class ItemController {
                     .body(ApiResponse.error(500, "Không thể tải ảnh", "Lỗi lưu trữ tệp."));
         }
     }
+
+    @GetMapping("/{itemId}")
+    public ResponseEntity<ApiResponse<Item>> getItemById(@PathVariable Long itemId) {
+        return ResponseEntity.ok(ApiResponse.success(
+                itemService.getItemById(itemId),
+                "Lấy chi tiết món đồ thành công!"
+        ));
+    }
 }

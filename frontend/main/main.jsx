@@ -1141,7 +1141,6 @@ function CategoryLinks({ categories, items, selectedId }) {
 }
 
 // Hiển thị chi tiết món đồ được chọn từ tham số URL.
-// Hiển thị chi tiết món đồ được chọn từ tham số URL.
 function ProductPage() {
   const id = new URLSearchParams(location.search).get("id");
   const [item, setItem] = useState(null);

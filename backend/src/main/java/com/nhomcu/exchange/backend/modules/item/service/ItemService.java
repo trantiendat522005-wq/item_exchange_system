@@ -42,6 +42,15 @@ public class ItemService {
         return attachThumbnails(itemRepository.findByUserId(userId));
     }
 
+    /** Lấy chi tiết một món đồ kèm URL ảnh đại diện từ Cloudinary. */
+    public Item getItemById(Long itemId) {
+        Item item = itemRepository.findById(itemId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy món đồ."));
+        itemImageRepository.findFirstByItemIdOrderByThumbnailDescDisplayOrderAsc(itemId)
+                .ifPresent(img -> item.setImageUrl(img.getImageUrl()));
+        return item;
+    }
+
     private List<Item> attachThumbnails(List<Item> items) {
         if (items == null || items.isEmpty()) {
             return items;
@@ -131,5 +140,7 @@ public class ItemService {
         item.setAddress(request.getAddress());
         item.setDistrict(request.getDistrict());
         item.setCity(request.getCity());
+        item.setLatitude(request.getLatitude());
+        item.setLongitude(request.getLongitude());
     }
 }
