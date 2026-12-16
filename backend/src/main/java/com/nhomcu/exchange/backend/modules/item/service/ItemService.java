@@ -100,7 +100,7 @@ public class ItemService {
     }
 
     /** Detach entity, xóa địa chỉ chi tiết và dịch chuyển tọa độ cố định 450m - 750m. */
-    private Item maskPublicLocation(Item item) {
+    public Item maskPublicLocation(Item item) {
         if (item == null) {
             return null;
         }

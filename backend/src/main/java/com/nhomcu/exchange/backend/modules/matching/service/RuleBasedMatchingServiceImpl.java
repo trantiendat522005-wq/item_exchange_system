@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.nhomcu.exchange.backend.modules.item.model.Item;
 import com.nhomcu.exchange.backend.modules.item.repository.ItemImageRepository;
 import com.nhomcu.exchange.backend.modules.item.repository.ItemRepository;
+import com.nhomcu.exchange.backend.modules.item.service.ItemService;
 import com.nhomcu.exchange.backend.modules.matching.dto.MatchCandidateResponse;
 import com.nhomcu.exchange.backend.modules.matching.dto.MatchResultResponse;
 import com.nhomcu.exchange.backend.modules.matching.dto.MatchSwipeRequest;
@@ -24,6 +25,7 @@ import com.nhomcu.exchange.backend.modules.matching.repository.MatchSwipeReposit
 import com.nhomcu.exchange.backend.modules.user.model.User;
 import com.nhomcu.exchange.backend.modules.user.repository.UserRepository;
 
+
 @Service
 @Primary
 public class RuleBasedMatchingServiceImpl implements IMatchingService {
@@ -33,47 +35,74 @@ public class RuleBasedMatchingServiceImpl implements IMatchingService {
     private final UserRepository userRepository;
     private final MatchSwipeRepository matchSwipeRepository;
     private final MatchingPolicy matchingPolicy;
+    private final ItemService itemService;
 
     public RuleBasedMatchingServiceImpl(
             ItemRepository itemRepository,
             ItemImageRepository itemImageRepository,
             UserRepository userRepository,
             MatchSwipeRepository matchSwipeRepository,
-            MatchingPolicy matchingPolicy
+            MatchingPolicy matchingPolicy,
+            ItemService itemService
     ) {
         this.itemRepository = itemRepository;
         this.itemImageRepository = itemImageRepository;
         this.userRepository = userRepository;
         this.matchSwipeRepository = matchSwipeRepository;
         this.matchingPolicy = matchingPolicy;
+        this.itemService = itemService;
     }
 
     /** Tìm món theo bộ lọc cơ bản: danh mục, khu vực, tình trạng và giá. */
     @Override
     public List<Item> findMatchedItems(Long currentUserId, MatchingRequest request) {
-        List<Item> allItems = itemRepository.findAll();
+        List allItems = itemRepository.findAll();
+     List matched = new ArrayList();
 
-        return allItems.stream()
-                .filter(item -> item.getUserId() != null && !item.getUserId().equals(currentUserId))
-                .filter(item -> "AVAILABLE".equalsIgnoreCase(item.getStatus()))
-                .filter(item -> request.getCategoryId() == null || request.getCategoryId().equals(item.getCategoryId()))
-                .filter(item -> request.getCity() == null || request.getCity().equalsIgnoreCase(item.getCity()))
-                .filter(item -> request.getDistrict() == null || request.getDistrict().equalsIgnoreCase(item.getDistrict()))
-                .filter(item -> request.getConditionStatus() == null || request.getConditionStatus().equalsIgnoreCase(item.getConditionStatus()))
-                .filter(item -> {
-                    BigDecimal value = item.getEstimatedValue() != null
-                            ? item.getEstimatedValue()
-                            : BigDecimal.ZERO;
-                    boolean meetsMinimum = request.getMinEstimatedValue() == null
-                            || value.compareTo(request.getMinEstimatedValue()) >= 0;
-                    boolean meetsMaximum = request.getMaxEstimatedValue() == null
-                            || value.compareTo(request.getMaxEstimatedValue()) <= 0;
-                    return meetsMinimum && meetsMaximum;
-                })
-                .filter(item -> request.getTradeMethod() == null
-                        || request.getTradeMethod().equalsIgnoreCase(item.getTradeMethod())
-                        || "BOTH".equalsIgnoreCase(item.getTradeMethod()))
-                .toList();
+     for (int i = 0; i < allItems.size(); i++) {
+         Item item = (Item) allItems.get(i);
+         if (item.getUserId() == null || item.getUserId().equals(currentUserId)) {
+             continue;
+         }
+         if (!"AVAILABLE".equalsIgnoreCase(item.getStatus())) {
+             continue;
+         }
+         if (request.getCategoryId() != null && !request.getCategoryId().equals(item.getCategoryId())) {
+             continue;
+         }
+         if (request.getCity() != null && !request.getCity().equalsIgnoreCase(item.getCity())) {
+             continue;
+         }
+         if (request.getDistrict() != null && !request.getDistrict().equalsIgnoreCase(item.getDistrict())) {
+             continue;
+         }
+         if (request.getConditionStatus() != null
+                 && !request.getConditionStatus().equalsIgnoreCase(item.getConditionStatus())) {
+             continue;
+         }
+
+         BigDecimal value = item.getEstimatedValue() != null
+                 ? item.getEstimatedValue()
+                 : BigDecimal.ZERO;
+         if (request.getMinEstimatedValue() != null
+                 && value.compareTo(request.getMinEstimatedValue()) < 0) {
+             continue;
+         }
+         if (request.getMaxEstimatedValue() != null
+                 && value.compareTo(request.getMaxEstimatedValue()) > 0) {
+             continue;
+         }
+
+         if (request.getTradeMethod() != null
+                 && !request.getTradeMethod().equalsIgnoreCase(item.getTradeMethod())
+                 && !"BOTH".equalsIgnoreCase(item.getTradeMethod())) {
+             continue;
+         }
+
+         matched.add(itemService.maskPublicLocation(item));
+     }
+
+     return matched;
     }
 
     /** Lọc và xếp hạng ứng viên dựa trên món đổi, nhu cầu và vị trí. */
