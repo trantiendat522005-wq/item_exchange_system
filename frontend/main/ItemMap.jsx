@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { normalizeLocationName } from "./locations.js";
 import {
   assetUrl,
   conditionLabel,
@@ -302,31 +303,147 @@ export function ItemsExplorerMap({
   );
 }
 
-export function LocationPickerMap({ latitude, longitude, onChange }) {
+function hasValidCoords(latitude, longitude) {
+  return (
+    latitude != null &&
+    longitude != null &&
+    latitude !== "" &&
+    longitude !== "" &&
+    Number.isFinite(Number(latitude)) &&
+    Number.isFinite(Number(longitude))
+  );
+}
+
+function clampLatLngToBounds(lat, lng, bounds) {
+  const clampedLat = Math.min(
+    bounds.getNorth(),
+    Math.max(bounds.getSouth(), lat),
+  );
+  const clampedLng = Math.min(
+    bounds.getEast(),
+    Math.max(bounds.getWest(), lng),
+  );
+  return [Number(clampedLat.toFixed(6)), Number(clampedLng.toFixed(6))];
+}
+
+const CENTRALLY_RUN_CITIES = {
+  "ho chi minh": "Thành phố Hồ Chí Minh",
+  "ha noi": "Thành phố Hà Nội",
+  "da nang": "Thành phố Đà Nẵng",
+  "hai phong": "Thành phố Hải Phòng",
+  "can tho": "Thành phố Cần Thơ",
+  hue: "Thành phố Huế",
+};
+
+function formatCityForSearch(cityName) {
+  const normalized = normalizeLocationName(cityName);
+  return CENTRALLY_RUN_CITIES[normalized] || cityName.trim();
+}
+
+function pickBestAreaResult(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) return null;
+  const adminMatch = rows.find(
+    (row) =>
+      row.class === "boundary" ||
+      row.type === "administrative" ||
+      row.type === "city" ||
+      row.type === "province" ||
+      row.type === "state" ||
+      row.type === "county" ||
+      row.type === "suburb",
+  );
+  return adminMatch || rows[0];
+}
+
+export function LocationPickerMap({
+  latitude,
+  longitude,
+  city = "",
+  district = "",
+  address = "",
+  onChange,
+}) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const markerRef = useRef(null);
+  const areaLayerRef = useRef(null);
+  const allowedBoundsRef = useRef(null);
   const onChangeRef = useRef(onChange);
+  const latestCoordsRef = useRef({ latitude, longitude });
+  const applyPointRef = useRef(null);
+
+  const [areaStatus, setAreaStatus] = useState("");
+  const [pinWarning, setPinWarning] = useState("");
+  const [searchingAddr, setSearchingAddr] = useState(false);
+
+  const selectedAreaLabel = [district.trim(), city.trim()]
+    .filter(Boolean)
+    .join(", ");
 
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
 
   useEffect(() => {
+    latestCoordsRef.current = { latitude, longitude };
+  }, [latitude, longitude]);
+
+  function applyPoint(rawLat, rawLng, shouldPan = false, targetZoom = null) {
+    const lat = Number(Number(rawLat).toFixed(6));
+    const lng = Number(Number(rawLng).toFixed(6));
+    const bounds = allowedBoundsRef.current;
+
+    let finalLat = lat;
+    let finalLng = lng;
+
+    if (bounds && !bounds.contains([lat, lng])) {
+      const clamped = clampLatLngToBounds(lat, lng, bounds);
+      finalLat = clamped[0];
+      finalLng = clamped[1];
+      setPinWarning(
+        `Vị trí ghim phải nằm trong khu vực ${selectedAreaLabel || "đã chọn"}. Ghim đã tự điều chỉnh về ranh giới khu vực.`,
+      );
+    } else {
+      setPinWarning("");
+    }
+
+    if (markerRef.current) {
+      markerRef.current.setLatLng([finalLat, finalLng]);
+    }
+    if (shouldPan && mapRef.current) {
+      if (targetZoom != null) {
+        mapRef.current.setView([finalLat, finalLng], targetZoom, {
+          animate: true,
+        });
+      } else {
+        mapRef.current.panTo([finalLat, finalLng], { animate: true });
+      }
+    }
+    onChangeRef.current(finalLat, finalLng);
+  }
+
+  useEffect(() => {
+    applyPointRef.current = applyPoint;
+  });
+
+  // 1. Khởi tạo bản đồ Leaflet
+  useEffect(() => {
     if (!containerRef.current || mapRef.current) return undefined;
-    const initial =
-      Number.isFinite(Number(latitude)) && Number.isFinite(Number(longitude))
-        ? [Number(latitude), Number(longitude)]
-        : DEFAULT_MAP_CENTER;
+    const initial = hasValidCoords(latitude, longitude)
+      ? [Number(latitude), Number(longitude)]
+      : DEFAULT_MAP_CENTER;
 
     const map = L.map(containerRef.current, {
       center: initial,
       zoom: 13,
+      maxBoundsViscosity: 0.85,
     });
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: "&copy; OpenStreetMap contributors",
     }).addTo(map);
+
+    areaLayerRef.current = L.layerGroup().addTo(map);
 
     const pinIcon = L.divIcon({
       className: "tradehub-div-icon",
@@ -340,17 +457,10 @@ export function LocationPickerMap({ latitude, longitude, onChange }) {
     );
     marker.on("dragend", () => {
       const pos = marker.getLatLng();
-      onChangeRef.current(
-        Number(pos.lat.toFixed(6)),
-        Number(pos.lng.toFixed(6)),
-      );
+      applyPointRef.current(pos.lat, pos.lng, false);
     });
     map.on("click", (event) => {
-      marker.setLatLng(event.latlng);
-      onChangeRef.current(
-        Number(event.latlng.lat.toFixed(6)),
-        Number(event.latlng.lng.toFixed(6)),
-      );
+      applyPointRef.current(event.latlng.lat, event.latlng.lng, false);
     });
 
     mapRef.current = map;
@@ -365,32 +475,194 @@ export function LocationPickerMap({ latitude, longitude, onChange }) {
       map.remove();
       mapRef.current = null;
       markerRef.current = null;
+      areaLayerRef.current = null;
+      allowedBoundsRef.current = null;
     };
   }, []);
 
+  // 2. Đồng bộ ghim khi mở sửa bài hoặc sau khi reset form
   useEffect(() => {
-    if (
-      mapRef.current &&
-      markerRef.current &&
-      Number.isFinite(Number(latitude)) &&
-      Number.isFinite(Number(longitude))
-    ) {
+    if (!mapRef.current || !markerRef.current) return;
+    if (hasValidCoords(latitude, longitude)) {
       const pos = [Number(latitude), Number(longitude)];
       markerRef.current.setLatLng(pos);
       mapRef.current.panTo(pos);
+    } else if (!allowedBoundsRef.current) {
+      markerRef.current.setLatLng(DEFAULT_MAP_CENTER);
+      mapRef.current.setView(DEFAULT_MAP_CENTER, 13);
     }
   }, [latitude, longitude]);
+
+  // 3. Tự động nhảy khu vực và vẽ khung giới hạn khi chọn Thành phố / Quận huyện (kiểu Shopee)
+  useEffect(() => {
+    const cleanCity = city.trim();
+    const cleanDistrict = district.trim();
+    const areaLabel = [cleanDistrict, cleanCity].filter(Boolean).join(", ");
+    const map = mapRef.current;
+    const areaLayer = areaLayerRef.current;
+
+    if (!cleanCity) {
+      allowedBoundsRef.current = null;
+      if (areaLayer) areaLayer.clearLayers();
+      if (map) map.setMaxBounds(null);
+      setAreaStatus("");
+      setPinWarning("");
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      const searchCity = formatCityForSearch(cleanCity);
+      const query = [cleanDistrict, searchCity, "Việt Nam"]
+        .filter(Boolean)
+        .join(", ");
+      setAreaStatus(`Đang định vị khu vực ${areaLabel}...`);
+      setPinWarning("");
+
+      try {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=vn&q=${encodeURIComponent(query)}`,
+          {
+            signal: controller.signal,
+            headers: { Accept: "application/json" },
+          },
+        );
+        if (!res.ok) throw new Error("Geocode failed");
+        const rows = await res.json();
+        const top = pickBestAreaResult(rows);
+
+        if (!top) {
+          setAreaStatus(
+            `Không tìm thấy ranh giới tự động cho "${areaLabel}". Bạn có thể kéo ghim thủ công.`,
+          );
+          allowedBoundsRef.current = null;
+          if (areaLayerRef.current) areaLayerRef.current.clearLayers();
+          if (mapRef.current) mapRef.current.setMaxBounds(null);
+          return;
+        }
+
+        const centerLat = Number(Number(top.lat).toFixed(6));
+        const centerLng = Number(Number(top.lon).toFixed(6));
+
+        let areaBounds = null;
+        if (Array.isArray(top.boundingbox) && top.boundingbox.length === 4) {
+          const south = Number(top.boundingbox[0]);
+          const north = Number(top.boundingbox[1]);
+          const west = Number(top.boundingbox[2]);
+          const east = Number(top.boundingbox[3]);
+          if (
+            Number.isFinite(south) &&
+            Number.isFinite(north) &&
+            Number.isFinite(west) &&
+            Number.isFinite(east) &&
+            north > south &&
+            east > west
+          ) {
+            areaBounds = L.latLngBounds([south, west], [north, east]).pad(0.05);
+          }
+        }
+        if (!areaBounds) {
+          const delta = cleanDistrict ? 0.035 : 0.12;
+          areaBounds = L.latLngBounds(
+            [centerLat - delta, centerLng - delta],
+            [centerLat + delta, centerLng + delta],
+          );
+        }
+
+        allowedBoundsRef.current = areaBounds;
+
+        if (areaLayerRef.current) {
+          areaLayerRef.current.clearLayers();
+          L.rectangle(areaBounds, {
+            color: "#16a34a",
+            weight: 1.5,
+            dashArray: "6 6",
+            fillColor: "#22c55e",
+            fillOpacity: 0.07,
+            interactive: false,
+          }).addTo(areaLayerRef.current);
+        }
+
+        if (mapRef.current) {
+          mapRef.current.setMaxBounds(areaBounds.pad(0.25));
+          mapRef.current.fitBounds(areaBounds, {
+            padding: [20, 20],
+            maxZoom: cleanDistrict ? 14 : 12,
+          });
+        }
+
+        const current = latestCoordsRef.current;
+        const alreadyInside =
+          hasValidCoords(current.latitude, current.longitude) &&
+          areaBounds.contains([
+            Number(current.latitude),
+            Number(current.longitude),
+          ]);
+
+        if (!alreadyInside) {
+          if (markerRef.current) {
+            markerRef.current.setLatLng([centerLat, centerLng]);
+          }
+          onChangeRef.current(centerLat, centerLng);
+        }
+
+        setAreaStatus(`Đang giới hạn ghim quanh khu vực: ${areaLabel}`);
+      } catch (err) {
+        if (err.name === "AbortError") return;
+        setAreaStatus(
+          "Không tải được ranh giới bản đồ lúc này. Bạn vẫn có thể ghim trực tiếp.",
+        );
+      }
+    }, 600);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [city, district]);
+
+  // 4. Tìm nhanh ghim theo ô Địa chỉ chi tiết (vẫn giữ trong vùng đã chọn)
+  async function locateByAddress() {
+    const queryParts = [
+      address.trim(),
+      district.trim(),
+      formatCityForSearch(city),
+      "Việt Nam",
+    ].filter(Boolean);
+    if (queryParts.length <= 1 || searchingAddr) return;
+
+    setSearchingAddr(true);
+    setPinWarning("");
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=vn&q=${encodeURIComponent(queryParts.join(", "))}`,
+        { headers: { Accept: "application/json" } },
+      );
+      if (!res.ok) throw new Error("Geocode failed");
+      const rows = await res.json();
+      if (!Array.isArray(rows) || rows.length === 0) {
+        setPinWarning(
+          "Không tìm thấy địa chỉ chi tiết trên bản đồ. Hãy kéo ghim thủ công trong khung xanh.",
+        );
+        return;
+      }
+      applyPoint(Number(rows[0].lat), Number(rows[0].lon), true, 16);
+    } catch {
+      setPinWarning("Không tra cứu được địa chỉ lúc này. Hãy thử lại sau.");
+    } finally {
+      setSearchingAddr(false);
+    }
+  }
 
   function pickCurrentLocation() {
     if (!navigator.geolocation) return;
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        onChangeRef.current(
-          Number(pos.coords.latitude.toFixed(6)),
-          Number(pos.coords.longitude.toFixed(6)),
-        );
+        applyPoint(pos.coords.latitude, pos.coords.longitude, true, 15);
       },
-      () => {},
+      () => {
+        setPinWarning("Không lấy được vị trí hiện tại từ trình duyệt.");
+      },
       { enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 },
     );
   }
@@ -399,18 +671,36 @@ export function LocationPickerMap({ latitude, longitude, onChange }) {
     <div className="location-picker">
       <div className="location-picker-toolbar">
         <span>
-          {latitude != null && longitude != null
+          {hasValidCoords(latitude, longitude)
             ? `Đã ghim tọa độ: ${latitude}, ${longitude}`
-            : "Bấm lên bản đồ hoặc kéo ghim để đặt vị trí"}
+            : "Chọn Thành phố / Quận hoặc bấm lên bản đồ để ghim vị trí"}
         </span>
-        <button
-          type="button"
-          className="ghost-btn"
-          onClick={pickCurrentLocation}
-        >
-          ◎ Lấy vị trí hiện tại
-        </button>
+        <div className="location-picker-actions">
+          {address.trim() && city.trim() && (
+            <button
+              type="button"
+              className="ghost-btn"
+              disabled={searchingAddr}
+              onClick={locateByAddress}
+            >
+              {searchingAddr ? "Đang tìm..." : "🔍 Ghim theo địa chỉ"}
+            </button>
+          )}
+          <button
+            type="button"
+            className="ghost-btn"
+            onClick={pickCurrentLocation}
+          >
+            ◎ Lấy vị trí hiện tại
+          </button>
+        </div>
       </div>
+      {areaStatus && <div className="location-picker-status">{areaStatus}</div>}
+      {pinWarning && (
+        <div className="location-picker-warning" role="alert">
+          ⚠️ {pinWarning}
+        </div>
+      )}
       <div ref={containerRef} className="location-picker-map" />
     </div>
   );

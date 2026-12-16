@@ -2046,6 +2046,10 @@ function PostPage() {
   const [imagePreview, setImagePreview] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [coords, setCoords] = useState({ latitude: null, longitude: null });
+  const [cityValue, setCityValue] = useState("");
+  const [districtValue, setDistrictValue] = useState("");
+  const [addressValue, setAddressValue] = useState("");
+  const [cityOptions, setCityOptions] = useState([]);
   const previewSrc = imagePreview || itemImageUrl(editingItem);
 
   useEffect(() => {
@@ -2091,6 +2095,21 @@ function PostPage() {
   }, [loggedIn]);
 
   useEffect(() => {
+    if (!loggedIn) return undefined;
+    const controller = new AbortController();
+    let active = true;
+    fetchCityLocations(controller.signal)
+      .then((locations) => {
+        if (active) setCityOptions(locations);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [loggedIn]);
+
+  useEffect(() => {
     if (!loggedIn || !editingItemId) return undefined;
     let active = true;
     setIsLoadingEdit(true);
@@ -2104,6 +2123,9 @@ function PostPage() {
         }
         if (active) {
           setEditingItem(ownedItem);
+          setCityValue(ownedItem.city || "");
+          setDistrictValue(ownedItem.district || "");
+          setAddressValue(ownedItem.address || "");
           setCoords({
             latitude: ownedItem.latitude ?? null,
             longitude: ownedItem.longitude ?? null,
@@ -2158,6 +2180,9 @@ function PostPage() {
     const values = formValues(form);
     values.categoryId = Number(values.categoryId);
     values.estimatedValue = Number(values.estimatedValue);
+    values.city = cityValue.trim();
+    values.district = districtValue.trim() || null;
+    values.address = addressValue.trim() || null;
     values.latitude = coords.latitude;
     values.longitude = coords.longitude;
     values.preferredCategoryId = values.preferredCategoryId
@@ -2209,6 +2234,9 @@ function PostPage() {
       }
       if (!editingItemId) {
         form.reset();
+        setCityValue("");
+        setDistrictValue("");
+        setAddressValue("");
         setCoords({ latitude: null, longitude: null });
       }
       setImageFile(null);
@@ -2220,6 +2248,8 @@ function PostPage() {
       setIsSubmitting(false);
     }
   }
+
+  const districtOptions = districtsForCity(cityOptions, cityValue);
 
   return (
     <main className="shell">
@@ -2373,34 +2403,58 @@ function PostPage() {
               </select>
             </div>
             <div className="field">
-              <label htmlFor="city">Thành phố *</label>
+              <label htmlFor="postCity">Thành phố *</label>
               <input
-                id="city"
+                id="postCity"
                 name="city"
+                list="post-city-options"
                 required
-                maxLength="100"
-                placeholder="TP. Hồ Chí Minh"
-                defaultValue={editingItem?.city || ""}
+                maxLength={100}
+                placeholder="Hồ Chí Minh"
+                value={cityValue}
+                onChange={(event) => {
+                  const nextCity = event.target.value;
+                  if (
+                    normalizeLocationName(nextCity) !==
+                    normalizeLocationName(cityValue)
+                  ) {
+                    setDistrictValue("");
+                  }
+                  setCityValue(nextCity);
+                }}
               />
+              <datalist id="post-city-options">
+                {cityOptions.map((city) => (
+                  <option key={city.name} value={city.name} />
+                ))}
+              </datalist>
             </div>
             <div className="field">
-              <label htmlFor="district">Quận / huyện</label>
+              <label htmlFor="postDistrict">Quận / huyện</label>
               <input
-                id="district"
+                id="postDistrict"
                 name="district"
-                maxLength="100"
+                list="post-district-options"
+                maxLength={100}
                 placeholder="Quận 1"
-                defaultValue={editingItem?.district || ""}
+                value={districtValue}
+                onChange={(event) => setDistrictValue(event.target.value)}
               />
+              <datalist id="post-district-options">
+                {districtOptions.map((district) => (
+                  <option key={district} value={district} />
+                ))}
+              </datalist>
             </div>
             <div className="field">
               <label htmlFor="address">Địa chỉ (không bắt buộc)</label>
               <input
                 id="address"
                 name="address"
-                maxLength="255"
-                placeholder="Khu vực hẹn giao dịch"
-                defaultValue={editingItem?.address || ""}
+                maxLength={255}
+                placeholder="Số nhà, tên đường hoặc điểm công cộng"
+                value={addressValue}
+                onChange={(event) => setAddressValue(event.target.value)}
               />
             </div>
             <div className="field full">
@@ -2410,14 +2464,17 @@ function PostPage() {
               <LocationPickerMap
                 latitude={coords.latitude}
                 longitude={coords.longitude}
+                city={cityValue}
+                district={districtValue}
+                address={addressValue}
                 onChange={(lat, lng) =>
                   setCoords({ latitude: lat, longitude: lng })
                 }
               />
               <span className="field-hint">
-                Nên chọn khu vực gần bạn hoặc điểm công cộng tiện trao đổi. Bản
-                đồ công khai sẽ tự làm mờ vị trí trong bán kính ~600m để bảo vệ
-                quyền riêng tư.
+                Bản đồ tự di chuyển và giới hạn ghim trong khu vực Thành phố /
+                Quận đã chọn. Bản đồ công khai sẽ tự làm mờ vị trí ~600m để bảo
+                vệ quyền riêng tư.
               </span>
             </div>
             <div className="field full">
