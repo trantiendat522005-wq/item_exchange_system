@@ -1346,7 +1346,10 @@ function ConfirmationProductCard({ item, heading }) {
       </p>
       <div className="detail-list">
         {item.brand && <div>🏷️ Thương hiệu: {item.brand}</div>}
-        <div>📍 Địa chỉ: {item.address || "Chưa cung cấp địa chỉ cụ thể"}</div>
+        <div>
+          🔒 Điểm hẹn chi tiết sẽ được hai bên chia sẻ trong khung chat sau khi
+          yêu cầu được chấp nhận.
+        </div>
         <div>
           📌 Khu vực:{" "}
           {[item.district, item.city].filter(Boolean).join(", ") ||
@@ -1813,7 +1816,6 @@ function LoginPrompt({ title, description, next }) {
 function PostPage() {
   const { loggedIn, profile } = useSession();
   const editingItemId = new URLSearchParams(location.search).get("editId");
-  // Tách dữ liệu danh mục, món đang sửa và tệp ảnh khỏi thông báo của form.
   const [categories, setCategories] = useState([]);
   const [isLoadingCategories, setIsLoadingCategories] = useState(true);
   const [editingItem, setEditingItem] = useState(null);
@@ -1826,6 +1828,7 @@ function PostPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [coords, setCoords] = useState({ latitude: null, longitude: null });
   const previewSrc = imagePreview || itemImageUrl(editingItem);
+
   useEffect(() => {
     if (!imageFile) {
       setImagePreview("");
@@ -1835,6 +1838,7 @@ function PostPage() {
     setImagePreview(previewUrl);
     return () => URL.revokeObjectURL(previewUrl);
   }, [imageFile]);
+
   useEffect(() => {
     if (!loggedIn) return undefined;
     let active = true;
@@ -1866,6 +1870,7 @@ function PostPage() {
       active = false;
     };
   }, [loggedIn]);
+
   useEffect(() => {
     if (!loggedIn || !editingItemId) return undefined;
     let active = true;
@@ -1899,7 +1904,7 @@ function PostPage() {
       active = false;
     };
   }, [loggedIn, editingItemId]);
-  // Xử lý tệp ảnh đã chọn để xem trước và lưu khi đăng bài.
+
   function chooseImage(event) {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -1922,7 +1927,7 @@ function PostPage() {
     setMessage("");
     setIsError(false);
   }
-  // Tạo hoặc cập nhật món đồ kèm ảnh theo dữ liệu form.
+
   async function submit(event) {
     event.preventDefault();
     if (isSubmitting) return;
@@ -1996,6 +2001,7 @@ function PostPage() {
       setIsSubmitting(false);
     }
   }
+
   return (
     <main className="shell">
       {!loggedIn ? (
@@ -2189,6 +2195,11 @@ function PostPage() {
                   setCoords({ latitude: lat, longitude: lng })
                 }
               />
+              <span className="field-hint">
+                Nên chọn khu vực gần bạn hoặc điểm công cộng tiện trao đổi. Bản
+                đồ công khai sẽ tự làm mờ vị trí trong bán kính ~600m để bảo vệ
+                quyền riêng tư.
+              </span>
             </div>
             <div className="field full">
               <label htmlFor="description">Mô tả chi tiết *</label>
@@ -2914,6 +2925,18 @@ function conversationSummary(conversation) {
 }
 
 // Quản lý danh sách cuộc trò chuyện, tin nhắn hiện tại và kết nối WebSocket.
+function parseLocationPayload(rawContent) {
+  try {
+    const parsed = JSON.parse(rawContent);
+    if (parsed && typeof parsed === "object") {
+      return parsed;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 function MessagesPage() {
   const { loggedIn, profile } = useSession();
   const [initialParams] = useState(() => {
@@ -2951,6 +2974,12 @@ function MessagesPage() {
   const [error, setError] = useState("");
   const [draft, setDraft] = useState("");
   const [busyDealAction, setBusyDealAction] = useState("");
+  const [showMeetupPicker, setShowMeetupPicker] = useState(false);
+  const [meetupCoords, setMeetupCoords] = useState({
+    latitude: null,
+    longitude: null,
+  });
+  const [meetupLabel, setMeetupLabel] = useState("");
   const clientRef = React.useRef(null);
   const chatMessagesRef = React.useRef(null);
 
@@ -3167,6 +3196,7 @@ function MessagesPage() {
           body: JSON.stringify({
             content,
             dealId: Number(targetDealId),
+            messageType: "TEXT",
           }),
         });
       } else {
@@ -3177,6 +3207,7 @@ function MessagesPage() {
             body: JSON.stringify({
               content,
               dealId: Number(targetDealId),
+              messageType: "TEXT",
             }),
           },
         );
@@ -3190,6 +3221,57 @@ function MessagesPage() {
       setError("");
     } catch (requestError) {
       setDraft(content);
+      setError(requestError.message);
+    }
+  }
+
+  async function sendMeetupLocation() {
+    if (!selectedId || !canSend || !targetDealId) return;
+    if (meetupCoords.latitude == null || meetupCoords.longitude == null) {
+      setError(
+        "Vui lòng bấm lên bản đồ hoặc chọn 'Lấy vị trí hiện tại' để ghim điểm hẹn.",
+      );
+      return;
+    }
+    const payload = JSON.stringify({
+      lat: meetupCoords.latitude,
+      lng: meetupCoords.longitude,
+      label: meetupLabel.trim() || "Điểm hẹn giao dịch",
+    });
+    setError("");
+    try {
+      if (clientRef.current?.connected) {
+        clientRef.current.publish({
+          destination: `/app/chat/${selectedId}`,
+          body: JSON.stringify({
+            content: payload,
+            dealId: Number(targetDealId),
+            messageType: "LOCATION",
+          }),
+        });
+      } else {
+        const response = await request(
+          `/api/conversations/${encodeURIComponent(selectedId)}/messages`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              content: payload,
+              dealId: Number(targetDealId),
+              messageType: "LOCATION",
+            }),
+          },
+        );
+        const sent = response?.data || response;
+        setMessages((current) =>
+          current.some((entry) => entry.messageId === sent.messageId)
+            ? current
+            : [...current, sent],
+        );
+      }
+      setShowMeetupPicker(false);
+      setMeetupLabel("");
+      setMeetupCoords({ latitude: null, longitude: null });
+    } catch (requestError) {
       setError(requestError.message);
     }
   }
@@ -3222,6 +3304,7 @@ function MessagesPage() {
               onClick={() => {
                 setSelectedId(String(conversation.conversationId));
                 setActiveDealTab("ALL");
+                setShowMeetupPicker(false);
               }}
             >
               <strong>@{conversation.otherUsername}</strong>
@@ -3248,7 +3331,10 @@ function MessagesPage() {
                     role="tab"
                     aria-selected={activeDealTab === "ALL"}
                     className={`deal-tab${activeDealTab === "ALL" ? " active" : ""}`}
-                    onClick={() => setActiveDealTab("ALL")}
+                    onClick={() => {
+                      setActiveDealTab("ALL");
+                      setShowMeetupPicker(false);
+                    }}
                   >
                     Tất cả ({partnerDeals.length})
                   </button>
@@ -3261,7 +3347,10 @@ function MessagesPage() {
                         String(activeDealTab) === String(deal.dealId)
                       }
                       className={`deal-tab${String(activeDealTab) === String(deal.dealId) ? " active" : ""}`}
-                      onClick={() => setActiveDealTab(String(deal.dealId))}
+                      onClick={() => {
+                        setActiveDealTab(String(deal.dealId));
+                        setShowMeetupPicker(false);
+                      }}
                     >
                       #{deal.dealId} · {deal.targetItemTitle || "Món đồ"} (
                       {dealStatusText(deal.status)})
@@ -3285,6 +3374,70 @@ function MessagesPage() {
                       >
                         🔄 {entry.content}
                       </div>
+                    );
+                  }
+                  if (entry.messageType === "LOCATION") {
+                    const loc = parseLocationPayload(entry.content);
+                    const isMine = isOwnChatMessage(entry, profile);
+                    const senderLabel = isMine
+                      ? "Bạn"
+                      : profileDisplayName(
+                          {
+                            fullName: selectedConversation?.otherFullName,
+                            username: selectedConversation?.otherUsername,
+                          },
+                          "Người trao đổi",
+                        );
+                    const hasCoords =
+                      loc &&
+                      !loc.hidden &&
+                      Number.isFinite(Number(loc.lat)) &&
+                      Number.isFinite(Number(loc.lng));
+                    const mapLink = hasCoords
+                      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${loc.lat},${loc.lng}`)}`
+                      : "";
+
+                    return (
+                      <article
+                        key={entry.messageId}
+                        className={`chat-bubble${isMine ? " mine" : ""}`}
+                      >
+                        <span className="chat-sender">
+                          {senderLabel}
+                          {activeDealTab === "ALL" && entry.dealId
+                            ? ` · #${entry.dealId}`
+                            : ""}
+                        </span>
+                        {hasCoords ? (
+                          <div className="chat-location-card">
+                            <strong>
+                              📍 {loc.label || "Điểm hẹn giao dịch"}
+                            </strong>
+                            <small>
+                              Tọa độ: {loc.lat}, {loc.lng}
+                            </small>
+                            <a
+                              className="ghost-btn"
+                              href={mapLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              Mở chỉ đường ↗
+                            </a>
+                          </div>
+                        ) : (
+                          <p className="chat-location-hidden">
+                            🔒{" "}
+                            {loc?.label ||
+                              "Điểm hẹn đã được ẩn sau khi giao dịch kết thúc."}
+                          </p>
+                        )}
+                        <time>
+                          {new Date(
+                            entry.sentAt || entry.createdAt,
+                          ).toLocaleString("vi-VN")}
+                        </time>
+                      </article>
                     );
                   }
                   const isMine = isOwnChatMessage(entry, profile);
@@ -3320,22 +3473,71 @@ function MessagesPage() {
               </div>
 
               {canSend ? (
-                <form className="chat-compose" onSubmit={sendMessage}>
-                  <input
-                    aria-label="Nội dung tin nhắn"
-                    value={draft}
-                    onChange={(event) => setDraft(event.target.value)}
-                    maxLength="2000"
-                    placeholder={`Nhắn tin cho giao dịch #${targetDealId}...`}
-                  />
-                  <button
-                    className="primary-btn"
-                    type="submit"
-                    disabled={!draft.trim()}
-                  >
-                    Gửi
-                  </button>
-                </form>
+                <>
+                  {showMeetupPicker && (
+                    <div className="meetup-picker-panel">
+                      <div className="meetup-picker-header">
+                        <strong>
+                          Chọn điểm hẹn công cộng (Giao dịch #{targetDealId})
+                        </strong>
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => setShowMeetupPicker(false)}
+                        >
+                          Đóng ×
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        maxLength={160}
+                        placeholder="Tên điểm hẹn (VD: Cổng Gigamall, Highland Coffee...)"
+                        value={meetupLabel}
+                        onChange={(event) => setMeetupLabel(event.target.value)}
+                      />
+                      <LocationPickerMap
+                        latitude={meetupCoords.latitude}
+                        longitude={meetupCoords.longitude}
+                        onChange={(lat, lng) =>
+                          setMeetupCoords({ latitude: lat, longitude: lng })
+                        }
+                      />
+                      <div className="meetup-picker-actions">
+                        <button
+                          type="button"
+                          className="primary-btn"
+                          onClick={sendMeetupLocation}
+                        >
+                          Gửi điểm hẹn này
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  <form className="chat-compose" onSubmit={sendMessage}>
+                    <button
+                      type="button"
+                      className="ghost-btn"
+                      title="Chia sẻ điểm hẹn giao dịch"
+                      onClick={() => setShowMeetupPicker((open) => !open)}
+                    >
+                      📍 Điểm hẹn
+                    </button>
+                    <input
+                      aria-label="Nội dung tin nhắn"
+                      value={draft}
+                      onChange={(event) => setDraft(event.target.value)}
+                      maxLength="2000"
+                      placeholder={`Nhắn tin cho giao dịch #${targetDealId}...`}
+                    />
+                    <button
+                      className="primary-btn"
+                      type="submit"
+                      disabled={!draft.trim()}
+                    >
+                      Gửi
+                    </button>
+                  </form>
+                </>
               ) : (
                 <div className="chat-locked-bar" role="status">
                   <span>

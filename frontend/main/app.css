@@ -3815,3 +3815,54 @@ h3 {
   align-items: flex-start;
   gap: 6px;
 }
+
+/* ===== THẺ ĐIỂM HẸN TRONG CHAT ===== */
+.chat-location-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  color: #0f172a;
+}
+
+.chat-location-card small {
+  color: #475569;
+  font-size: 12px;
+}
+
+.chat-location-hidden {
+  margin: 4px 0;
+  font-style: italic;
+  opacity: 0.85;
+}
+
+.meetup-picker-panel {
+  padding: 12px;
+  border-top: 1px solid rgba(15, 23, 42, 0.12);
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.meetup-picker-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.meetup-picker-panel input[type="text"] {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(15, 23, 42, 0.2);
+}
+
+.meetup-picker-actions {
+  display: flex;
+  justify-content: flex-end;
+}

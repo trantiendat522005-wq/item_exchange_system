@@ -37,71 +37,6 @@ function createItemPinIcon(item, selected) {
   });
 }
 
-function getPositionAsync(options) {
-  return new Promise(function (resolve, reject) {
-    navigator.geolocation.getCurrentPosition(resolve, reject, options);
-  });
-}
-
-async function checkAndGetLocation() {
-  if (!navigator.geolocation) {
-    throw { reason: "UNSUPPORTED" };
-  }
-
-  let permState = "unknown";
-
-  // Bước 1: Kiểm tra quyền trình duyệt trước
-  if (navigator.permissions && navigator.permissions.query) {
-    try {
-      const status = await navigator.permissions.query({
-        name: "geolocation",
-      });
-      permState = status.state; // "granted" | "prompt" | "denied"
-      if (permState === "denied") {
-        throw { reason: "BROWSER_DENIED" };
-      }
-    } catch (permErr) {
-      if (permErr && permErr.reason === "BROWSER_DENIED") {
-        throw permErr;
-      }
-    }
-  }
-
-  // Bước 2: Thử lấy tọa độ thực tế (GPS trước) để kiểm tra dịch vụ định vị có đang bật không
-  try {
-    return await getPositionAsync({
-      enableHighAccuracy: true,
-      timeout: 5000,
-      maximumAge: 60000,
-    });
-  } catch (firstErr) {
-    if (firstErr && firstErr.code === 1) {
-      // Nếu trình duyệt đã cấp quyền (granted) mà vẫn trả code 1 -> do chưa bật Location trên hệ điều hành
-      if (permState === "granted") {
-        throw { reason: "GPS_OFF" };
-      }
-      throw { reason: "USER_REJECTED" };
-    }
-
-    // Bước 3: Dự phòng bằng định vị Wi-Fi/mạng trước khi kết luận chưa bật GPS
-    try {
-      return await getPositionAsync({
-        enableHighAccuracy: false,
-        timeout: 8000,
-        maximumAge: 300000,
-      });
-    } catch (secondErr) {
-      if (secondErr && secondErr.code === 1) {
-        throw { reason: permState === "granted" ? "GPS_OFF" : "USER_REJECTED" };
-      }
-      if (secondErr && secondErr.code === 2) {
-        throw { reason: "GPS_OFF" };
-      }
-      throw { reason: "TIMEOUT" };
-    }
-  }
-}
-
 export function ItemsExplorerMap({
   items,
   categories,
@@ -116,36 +51,6 @@ export function ItemsExplorerMap({
   const locateReqIdRef = useRef(0);
   const [locating, setLocating] = useState(false);
   const [locateError, setLocateError] = useState("");
-
-  useEffect(() => {
-    if (!locateError) return undefined;
-    const timer = window.setTimeout(() => setLocateError(""), 5000);
-    return () => window.clearTimeout(timer);
-  }, [locateError]);
-
-  useEffect(() => {
-    if (!navigator.permissions?.query) return undefined;
-    let active = true;
-    let permStatus = null;
-    const handleChange = () => {
-      if (active && permStatus?.state === "granted") {
-        setLocateError("");
-      }
-    };
-    navigator.permissions
-      .query({ name: "geolocation" })
-      .then((status) => {
-        if (!active) return;
-        permStatus = status;
-        if (status.state === "granted") setLocateError("");
-        status.addEventListener("change", handleChange);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-      permStatus?.removeEventListener("change", handleChange);
-    };
-  }, []);
 
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return undefined;
@@ -194,6 +99,17 @@ export function ItemsExplorerMap({
         map.panTo(coords, { animate: true });
       });
       marker.addTo(layer);
+
+      if (isSelected) {
+        L.circle(coords, {
+          radius: 600,
+          color: "#2563eb",
+          fillColor: "#3b82f6",
+          fillOpacity: 0.12,
+          weight: 1.5,
+          dashArray: "6 6",
+        }).addTo(layer);
+      }
     });
 
     if (bounds.length > 0 && !selectedItem) {
@@ -236,7 +152,7 @@ export function ItemsExplorerMap({
           fillColor: "#2563eb",
           fillOpacity: 1,
         })
-          .bindPopup("Vị trí hiện tại của bạn")
+          .bindPopup("Vị trí hiện tại của bạn📍")
           .addTo(layer)
           .openPopup();
       }
@@ -250,7 +166,7 @@ export function ItemsExplorerMap({
       if (reqId !== locateReqIdRef.current) return;
       console.error("[GeoError]", err.code, err.message);
       setLocating(false);
-      setLocateError("Hãy bật cho phép quyền GPS");
+      setLocateError("Cấp quyền GPS cho trình duyệt của bạn.");
     }
 
     function requestPosition(retried) {
@@ -312,7 +228,7 @@ export function ItemsExplorerMap({
           disabled={locating}
           onClick={locateMe}
         >
-          {locating ? "Đang kiểm tra GPS..." : "◎ Vị trí của tôi"}
+          {locating ? "Đang định vị..." : "◎ Vị trí của tôi"}
         </button>
       </div>
 
@@ -357,7 +273,8 @@ export function ItemsExplorerMap({
               📍{" "}
               {[selectedItem.district, selectedItem.city]
                 .filter(Boolean)
-                .join(", ") || "Chưa cập nhật khu vực"}
+                .join(", ") || "Chưa cập nhật khu vực"}{" "}
+              (khu vực gần đúng)
             </p>
             <p className="map-drawer-desc">
               {selectedItem.description || "Chưa có mô tả."}
@@ -390,6 +307,11 @@ export function LocationPickerMap({ latitude, longitude, onChange }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const markerRef = useRef(null);
+  const onChangeRef = useRef(onChange);
+
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return undefined;
@@ -402,13 +324,10 @@ export function LocationPickerMap({ latitude, longitude, onChange }) {
       center: initial,
       zoom: 13,
     });
-    L.tileLayer(
-      "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-      {
-        maxZoom: 19,
-        attribution: "&copy; OpenStreetMap &copy; CARTO",
-      },
-    ).addTo(map);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap contributors",
+    }).addTo(map);
 
     const pinIcon = L.divIcon({
       className: "tradehub-div-icon",
@@ -422,11 +341,14 @@ export function LocationPickerMap({ latitude, longitude, onChange }) {
     );
     marker.on("dragend", () => {
       const pos = marker.getLatLng();
-      onChange(Number(pos.lat.toFixed(6)), Number(pos.lng.toFixed(6)));
+      onChangeRef.current(
+        Number(pos.lat.toFixed(6)),
+        Number(pos.lng.toFixed(6)),
+      );
     });
     map.on("click", (event) => {
       marker.setLatLng(event.latlng);
-      onChange(
+      onChangeRef.current(
         Number(event.latlng.lat.toFixed(6)),
         Number(event.latlng.lng.toFixed(6)),
       );
@@ -434,7 +356,13 @@ export function LocationPickerMap({ latitude, longitude, onChange }) {
 
     mapRef.current = map;
     markerRef.current = marker;
+
+    const resizeTimer = window.setTimeout(() => {
+      map.invalidateSize();
+    }, 150);
+
     return () => {
+      window.clearTimeout(resizeTimer);
       map.remove();
       mapRef.current = null;
       markerRef.current = null;
@@ -456,21 +384,25 @@ export function LocationPickerMap({ latitude, longitude, onChange }) {
 
   function pickCurrentLocation() {
     if (!navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition((pos) => {
-      onChange(
-        Number(pos.coords.latitude.toFixed(6)),
-        Number(pos.coords.longitude.toFixed(6)),
-      );
-    });
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        onChangeRef.current(
+          Number(pos.coords.latitude.toFixed(6)),
+          Number(pos.coords.longitude.toFixed(6)),
+        );
+      },
+      () => {},
+      { enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 },
+    );
   }
 
   return (
     <div className="location-picker">
       <div className="location-picker-toolbar">
         <span>
-          {latitude && longitude
+          {latitude != null && longitude != null
             ? `Đã ghim tọa độ: ${latitude}, ${longitude}`
-            : "Bấm lên bản đồ hoặc kéo ghim để đặt vị trí vật phẩm"}
+            : "Bấm lên bản đồ hoặc kéo ghim để đặt vị trí"}
         </span>
         <button
           type="button"
