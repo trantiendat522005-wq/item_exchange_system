@@ -3866,3 +3866,49 @@ h3 {
   display: flex;
   justify-content: flex-end;
 }
+
+/* ===== HỘP THOẠI ĐỀ XUẤT TRAO ĐỔI TRỰC TIẾP ===== */
+.propose-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(15, 23, 42, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.propose-modal {
+  width: 100%;
+  max-width: 460px;
+  margin: 0;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.propose-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.propose-modal-header h3 {
+  margin: 4px 0 0;
+}
+
+.propose-form,
+.propose-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.propose-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

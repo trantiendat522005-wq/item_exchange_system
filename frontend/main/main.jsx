@@ -774,6 +774,216 @@ function FavoriteButton({ itemId }) {
   );
 }
 
+// Mở hộp thoại chọn món của bạn và gửi trực tiếp yêu cầu trao đổi (PENDING) tới chủ món.
+function ProposeExchangeButton({
+  targetItem,
+  buttonClass = "primary-btn",
+  label = "Đề xuất trao đổi",
+}) {
+  const { loggedIn, profile } = useSession();
+  const [open, setOpen] = useState(false);
+  const [ownItems, setOwnItems] = useState([]);
+  const [loadingOwn, setLoadingOwn] = useState(false);
+  const [selectedOfferId, setSelectedOfferId] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [statusMsg, setStatusMsg] = useState("");
+  const [isError, setIsError] = useState(false);
+  const [sentPending, setSentPending] = useState(false);
+
+  const myUserId = profile?.userId ?? profile?.id ?? null;
+  const isOwnItem =
+    loggedIn &&
+    myUserId != null &&
+    targetItem?.userId != null &&
+    String(myUserId) === String(targetItem.userId);
+
+  useEffect(() => {
+    setOpen(false);
+    setStatusMsg("");
+    setIsError(false);
+    setSentPending(false);
+  }, [targetItem?.itemId]);
+
+  useEffect(() => {
+    if (!open || !loggedIn) return undefined;
+    let active = true;
+    setLoadingOwn(true);
+    setStatusMsg("");
+    setIsError(false);
+
+    request("/api/items/mine")
+      .then((result) => {
+        if (!active) return;
+        const available = (
+          Array.isArray(result?.data) ? result.data : []
+        ).filter(
+          (entry) =>
+            entry.status === "AVAILABLE" &&
+            String(entry.itemId) !== String(targetItem?.itemId),
+        );
+        setOwnItems(available);
+        setSelectedOfferId(available.length ? String(available[0].itemId) : "");
+      })
+      .catch((error) => {
+        if (!active) return;
+        setStatusMsg(error.message);
+        setIsError(true);
+      })
+      .finally(() => {
+        if (active) setLoadingOwn(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [open, loggedIn, targetItem?.itemId]);
+
+  function handleOpen() {
+    if (!loggedIn) {
+      window.location.href = pageUrl("account");
+      return;
+    }
+    setOpen(true);
+  }
+
+  async function submitProposal(event) {
+    event.preventDefault();
+    if (!selectedOfferId || !targetItem?.itemId || submitting) return;
+    setSubmitting(true);
+    setStatusMsg("");
+    setIsError(false);
+    try {
+      const result = await request("/api/deals", {
+        method: "POST",
+        body: JSON.stringify({
+          offeredItemId: Number(selectedOfferId),
+          requestedItemId: Number(targetItem.itemId),
+        }),
+      });
+      const deal = result?.data || result;
+      setSentPending(true);
+      setStatusMsg(
+        deal?.status === "ACCEPTED"
+          ? "Yêu cầu đã được chấp nhận. Bạn có thể vào mục Tin nhắn để trao đổi."
+          : "Đã gửi đề xuất trao đổi (Đang chờ chủ sở hữu chấp nhận).",
+      );
+      setIsError(false);
+      window.dispatchEvent(new CustomEvent("matchrequestchange"));
+    } catch (error) {
+      setStatusMsg(error.message);
+      setIsError(true);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (isOwnItem) {
+    return (
+      <button type="button" className={buttonClass} disabled>
+        Món đồ của bạn
+      </button>
+    );
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className={buttonClass}
+        disabled={sentPending}
+        onClick={handleOpen}
+      >
+        {sentPending ? "⏳ Đang chờ duyệt" : label}
+      </button>
+
+      {open && (
+        <div
+          className="propose-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Đề xuất trao đổi"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setOpen(false);
+          }}
+        >
+          <div className="propose-modal form-card">
+            <div className="propose-modal-header">
+              <div>
+                <div className="eyebrow">Gửi yêu cầu trao đổi</div>
+                <h3>{targetItem?.title}</h3>
+              </div>
+              <button
+                type="button"
+                className="text-button"
+                aria-label="Đóng hộp thoại"
+                onClick={() => setOpen(false)}
+              >
+                ×
+              </button>
+            </div>
+
+            {loadingOwn ? (
+              <p role="status">Đang tải danh sách món đồ khả dụng của bạn...</p>
+            ) : ownItems.length === 0 ? (
+              <div className="propose-empty">
+                <p>
+                  Bạn chưa có món đồ nào ở trạng thái sẵn sàng trao đổi để gửi
+                  đề xuất.
+                </p>
+                <a className="primary-btn" href={pageUrl("post-item")}>
+                  + Đăng món đồ ngay
+                </a>
+              </div>
+            ) : (
+              <form className="propose-form" onSubmit={submitProposal}>
+                <div className="field">
+                  <label htmlFor={`offer-select-${targetItem?.itemId}`}>
+                    Chọn món đồ bạn muốn đem đổi *
+                  </label>
+                  <select
+                    id={`offer-select-${targetItem?.itemId}`}
+                    value={selectedOfferId}
+                    disabled={submitting || sentPending}
+                    onChange={(event) => setSelectedOfferId(event.target.value)}
+                    required
+                  >
+                    {ownItems.map((entry) => (
+                      <option key={entry.itemId} value={entry.itemId}>
+                        {entry.title} · {formatMoney(entry.estimatedValue)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {statusMsg && <Notice message={statusMsg} error={isError} />}
+
+                <div className="propose-modal-actions">
+                  <button
+                    type="button"
+                    className="ghost-btn"
+                    onClick={() => setOpen(false)}
+                  >
+                    Đóng
+                  </button>
+                  {!sentPending && (
+                    <button
+                      type="submit"
+                      className="primary-btn"
+                      disabled={submitting || !selectedOfferId}
+                    >
+                      {submitting ? "Đang gửi..." : "Gửi đề xuất (Pending)"}
+                    </button>
+                  )}
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 // Hiển thị ảnh sản phẩm từ Cloudinary/server, fallback sang emoji khi chưa có hoặc ảnh lỗi.
 function CardImage({ item, className = "" }) {
   const src = itemImageUrl(item);
@@ -1130,6 +1340,13 @@ function CatalogPage({ categoryPage = false }) {
             selectedItem={activeMapItem}
             onSelectItem={setSelectedMapItem}
             renderFavorite={(itemId) => <FavoriteButton itemId={itemId} />}
+            renderPropose={(item) => (
+              <ProposeExchangeButton
+                targetItem={item}
+                buttonClass="ghost-btn"
+                label="Đề xuất đổi"
+              />
+            )}
           />
         ) : (
           <ItemGrid items={filtered} categories={categories} />
@@ -1306,9 +1523,11 @@ function ProductPage() {
               </div>
             )}
             <div className="detail-actions">
-              <a className="primary-btn" href={pageUrl("matches")}>
-                Chọn món này để trao đổi
-              </a>
+              <ProposeExchangeButton
+                targetItem={item}
+                buttonClass="primary-btn"
+                label="Đề xuất trao đổi"
+              />
               <FavoriteButton itemId={item.itemId} />
             </div>
           </div>

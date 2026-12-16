@@ -43,6 +43,7 @@ export function ItemsExplorerMap({
   selectedItem,
   onSelectItem,
   renderFavorite,
+  renderPropose,
 }) {
   const mapContainerRef = useRef(null);
   const mapRef = useRef(null);
@@ -291,9 +292,7 @@ export function ItemsExplorerMap({
               >
                 Xem chi tiết
               </a>
-              <a className="ghost-btn" href={pageUrl("matches")}>
-                Đề xuất đổi
-              </a>
+              {renderPropose ? renderPropose(selectedItem) : null}
               {renderFavorite ? renderFavorite(selectedItem.itemId) : null}
             </div>
           </div>
