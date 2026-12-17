@@ -8,7 +8,18 @@ export const WS_BASE = API_BASE
 export const SITE_NAME = "TradeHub";
 export const TOKEN_KEY = "doi-do-token";
 export const PROFILE_KEY = "doi-do-profile";
-export const pageUrl = (page, query = "") => `${page}.html${query}`;
+export function pageUrl(page, query = "") {
+  const cleanPage = String(page).replace(/^\/+/, "");
+  const file = cleanPage.endsWith(".html") ? cleanPage : `${cleanPage}.html`;
+  const stripped = window.location.pathname.replace(
+    /\/[^/]*\.html(?:\/.*)?$/i,
+    "/",
+  );
+  const baseDir = stripped.endsWith("/")
+    ? stripped
+    : stripped.slice(0, stripped.lastIndexOf("/") + 1) || "/";
+  return `${baseDir}${file}${query}`;
+}
 
 // Chuyển dữ liệu văn bản thành chuỗi an toàn khi chèn vào HTML.
 export function escapeHtml(value) {
